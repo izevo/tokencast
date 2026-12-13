@@ -465,7 +465,7 @@ class MainActivity : Activity() {
     private fun scanPairing() {
         com.google.zxing.integration.android.IntentIntegrator(this)
             .setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
-            .setPrompt("Scan the code that castcode pair shows").setBeepEnabled(false).setOrientationLocked(true)
+            .setPrompt("Scan the code that castcode pair shows").setBeepEnabled(false).setOrientationLocked(false)
             .initiateScan()
     }
 
