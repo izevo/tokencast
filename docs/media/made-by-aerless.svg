@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="440" height="96" viewBox="0 0 440 96" role="img" aria-label="Made by Aerless AI">
+  <style>text { font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }</style>
+  <rect x="1" y="1" width="438" height="94" rx="22" fill="#0A0A0A" stroke="#2C2C2E" stroke-width="2"/>
+  <g transform="translate(30 25) scale(0.0663)" fill="#D41F26"><path d="M392.2 388.0 L715.5 388.0 A68.5 68.5 0 0 0 774.2 284.4 L636.7 57.0 A117.2 117.2 0 0 0 534.5 0.5 L495.5 1.0 A127.5 127.5 0 0 0 388.5 60.3 L55.0 600.8 L0.0 691.6 L133.6 691.6 L427.5 216.3 A47.7 47.7 0 0 1 467.9 193.9 L546.7 193.9 A57.3 57.3 0 0 1 587.2 221.0 L640.6 309.2 L473.8 309.2 A58.5 58.5 0 0 0 424.5 336.5 L392.2 388.0Z"/><path d="M985.3 694.4 L852.0 490.9 A104.4 104.4 0 0 0 765.1 443.7 L387.7 443.7 A54.8 54.8 0 0 0 349.2 469.2 L315.7 523.5 L656.8 523.5 A61.3 61.3 0 0 1 707.4 549.8 L786.5 664.9 A103.6 103.6 0 0 0 858.9 694.4 L985.3 694.4Z"/><path d="M213.7 694.4 L708.1 694.4 L637.7 580.2 L308.8 580.2 A54.2 54.2 0 0 0 268.7 605.7 L213.7 694.4Z"/></g>
+  <text x="122" y="42" font-size="17" fill="#8E8E93">Made by</text>
+  <text x="122" y="72" font-size="29" font-weight="700" letter-spacing="-.5" fill="#F5F5F7">Aerless AI</text>
+  <text x="410" y="72" font-size="17" text-anchor="end" fill="#8E8E93">aerless.ai</text>
+</svg>

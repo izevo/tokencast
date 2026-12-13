@@ -1,0 +1,95 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="TokenCast. Your old phone is now an AI server. 30 tokens per second measured on a phone, no per-token bill, no prompts sent to the cloud, built to run around the clock.">
+  <title>TokenCast: your old phone is now an AI server</title>
+  <defs>
+    <clipPath id="orb"><circle cx="960" cy="268" r="190"/></clipPath>
+    <filter id="soft" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="30"/></filter>
+    <filter id="haze" x="-60%" y="-60%" width="220%" height="220%"><feGaussianBlur stdDeviation="70"/></filter>
+    <radialGradient id="spec" cx="0.36" cy="0.3" r="0.42">
+      <stop offset="0" stop-color="#fff" stop-opacity=".42"/>
+      <stop offset="1" stop-color="#fff" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="rim" cx="0.5" cy="0.5" r="0.5">
+      <stop offset="0.82" stop-color="#000" stop-opacity="0"/>
+      <stop offset="1" stop-color="#fff" stop-opacity=".22"/>
+    </radialGradient>
+    <radialGradient id="shade" cx="0.62" cy="0.7" r="0.62">
+      <stop offset="0.5" stop-color="#140A33" stop-opacity="0"/>
+      <stop offset="1" stop-color="#140A33" stop-opacity=".55"/>
+    </radialGradient>
+    <linearGradient id="edge" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#8D9FFF"/>
+      <stop offset=".35" stop-color="#BC82F3"/>
+      <stop offset=".65" stop-color="#F5B9EA"/>
+      <stop offset="1" stop-color="#FF6778"/>
+    </linearGradient>
+  </defs>
+  <style>
+    .spin  { transform-origin: 960px 268px; animation: spin 14s linear infinite; }
+    .spin2 { transform-origin: 960px 268px; animation: spin 9s linear infinite reverse; }
+    .spin3 { transform-origin: 960px 268px; animation: spin 21s linear infinite; }
+    .breathe { transform-origin: 960px 268px; animation: breathe 4.2s ease-in-out infinite; }
+    .glow { animation: glow 4.2s ease-in-out infinite; }
+    .edge { stroke-dasharray: 520 3200; animation: run 7s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+    @keyframes breathe { 0%,100% { transform: scale(1); } 50% { transform: scale(1.035); } }
+    @keyframes glow { 0%,100% { opacity: .55; } 50% { opacity: .9; } }
+    @keyframes run { to { stroke-dashoffset: -3720; } }
+    text { font-family: -apple-system, "SF Pro Display", "Segoe UI Variable Display", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif; }
+    @media (prefers-reduced-motion: reduce) { .spin, .spin2, .spin3, .breathe, .glow, .edge { animation: none; } }
+  </style>
+
+  <rect width="1280" height="640" rx="28" fill="#000"/>
+  <!-- the same light that runs round the phone's screen while it writes -->
+  <rect class="edge" x="3" y="3" width="1274" height="634" rx="26" fill="none" stroke="url(#edge)" stroke-width="3" opacity=".9"/>
+
+  <g class="glow" filter="url(#haze)">
+    <circle cx="900" cy="220" r="185" fill="#8D9FFF" opacity=".55"/>
+    <circle cx="1030" cy="310" r="185" fill="#F5B9EA" opacity=".45"/>
+    <circle cx="960" cy="268" r="215" fill="#BC82F3" opacity=".5"/>
+  </g>
+
+  <g class="breathe">
+    <circle cx="960" cy="268" r="190" fill="#3A2A9A"/>
+    <g clip-path="url(#orb)">
+      <g filter="url(#soft)">
+        <g class="spin">
+          <circle cx="852" cy="180" r="116" fill="#8D9FFF"/>
+          <circle cx="1080" cy="374" r="106" fill="#FF6778" opacity=".9"/>
+        </g>
+        <g class="spin2">
+          <circle cx="1060" cy="166" r="98" fill="#F5B9EA"/>
+          <circle cx="850" cy="384" r="100" fill="#BC82F3"/>
+          <circle cx="972" cy="284" r="58" fill="#5E3FD6"/>
+        </g>
+        <g class="spin3">
+          <ellipse cx="960" cy="268" rx="215" ry="38" fill="#FBE3F6" opacity=".7" transform="rotate(-32 960 268)"/>
+          <ellipse cx="960" cy="348" rx="190" ry="28" fill="#C686FF" opacity=".8" transform="rotate(18 960 268)"/>
+        </g>
+      </g>
+      <circle cx="960" cy="268" r="190" fill="url(#shade)"/>
+      <circle cx="960" cy="268" r="190" fill="url(#spec)"/>
+      <circle cx="960" cy="268" r="190" fill="url(#rim)"/>
+    </g>
+  </g>
+
+  <text x="80" y="118" font-size="26" font-weight="600" fill="#F5F5F7">TokenCast</text>
+  <line x1="228" y1="96" x2="228" y2="124" stroke="#3A3A3C" stroke-width="2"/>
+  <g transform="translate(248 98) scale(0.0302)" fill="#D41F26"><path d="M392.2 388.0 L715.5 388.0 A68.5 68.5 0 0 0 774.2 284.4 L636.7 57.0 A117.2 117.2 0 0 0 534.5 0.5 L495.5 1.0 A127.5 127.5 0 0 0 388.5 60.3 L55.0 600.8 L0.0 691.6 L133.6 691.6 L427.5 216.3 A47.7 47.7 0 0 1 467.9 193.9 L546.7 193.9 A57.3 57.3 0 0 1 587.2 221.0 L640.6 309.2 L473.8 309.2 A58.5 58.5 0 0 0 424.5 336.5 L392.2 388.0Z"/><path d="M985.3 694.4 L852.0 490.9 A104.4 104.4 0 0 0 765.1 443.7 L387.7 443.7 A54.8 54.8 0 0 0 349.2 469.2 L315.7 523.5 L656.8 523.5 A61.3 61.3 0 0 1 707.4 549.8 L786.5 664.9 A103.6 103.6 0 0 0 858.9 694.4 L985.3 694.4Z"/><path d="M213.7 694.4 L708.1 694.4 L637.7 580.2 L308.8 580.2 A54.2 54.2 0 0 0 268.7 605.7 L213.7 694.4Z"/></g>
+  <text x="286" y="118" font-size="22" fill="#AEAEB2">by Aerless AI</text>
+  <text x="80" y="226" font-size="66" font-weight="700" letter-spacing="-2" fill="#F5F5F7">Your old phone</text>
+  <text x="80" y="300" font-size="66" font-weight="700" letter-spacing="-2" fill="#F5F5F7">is now an AI server.</text>
+  <text x="80" y="356" font-size="23" fill="#AEAEB2">An OpenAI-compatible LLM API for every computer</text>
+  <text x="80" y="388" font-size="23" fill="#AEAEB2">on your Wi-Fi, running entirely on the phone.</text>
+
+  <line x1="80" y1="486" x2="1200" y2="486" stroke="#2C2C2E"/>
+  <g>
+    <text x="80"  y="552" font-size="46" font-weight="300" fill="#F5F5F7">30 tok/s</text>
+    <text x="80"  y="584" font-size="17" fill="#8E8E93">on a 2022 mid-range phone</text>
+    <text x="400" y="552" font-size="46" font-weight="300" fill="#F5F5F7">$0</text>
+    <text x="400" y="584" font-size="17" fill="#8E8E93">per token, forever</text>
+    <text x="680" y="552" font-size="46" font-weight="300" fill="#F5F5F7">0 prompts</text>
+    <text x="680" y="584" font-size="17" fill="#8E8E93">sent to anyone's cloud</text>
+    <text x="960" y="552" font-size="46" font-weight="300" fill="#F5F5F7">24/7</text>
+    <text x="960" y="584" font-size="17" fill="#8E8E93">restarts itself, survives reboots</text>
+  </g>
+</svg>

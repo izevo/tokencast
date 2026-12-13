@@ -1,0 +1,25 @@
+# build output
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/.idea/
+*.iml
+build-android/
+build-native.log
+
+# native binaries are built by scripts/build-llama-server.sh
+android/app/src/main/jniLibs/
+
+# release APKs go on GitHub Releases, not in the repo
+*.apk
+
+# local working files
+models/
+results/
+shots/
+demos/
+viewer/
+scripts/make_page.py
+github-preview.html
+.DS_Store

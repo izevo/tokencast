@@ -1,0 +1,209 @@
+<p align="center">
+  <img src="docs/media/banner.svg" alt="TokenCast by Aerless AI: your old phone is now an AI server. 30 tok/s on a 2022 mid-range phone, $0 per token, no prompts sent to the cloud, runs 24/7." width="100%">
+</p>
+
+<p align="center">
+  <a href="https://github.com/izevo/tokencast/releases/latest/download/TokenCast.apk"><img alt="Download the APK" src="https://img.shields.io/badge/download-APK-BC82F3?style=for-the-badge&logo=android&logoColor=white&labelColor=1C1C1E"></a>
+  <img alt="Android 9 and newer" src="https://img.shields.io/badge/android-9%2B-8D9FFF?style=for-the-badge&labelColor=1C1C1E">
+  <img alt="OpenAI-compatible API" src="https://img.shields.io/badge/API-OpenAI--compatible-F5B9EA?style=for-the-badge&labelColor=1C1C1E">
+  <a href="LICENSE"><img alt="MIT License" src="https://img.shields.io/badge/license-MIT-64D2FF?style=for-the-badge&labelColor=1C1C1E"></a>
+</p>
+
+<p align="center">
+  <a href="https://aerless.ai"><img src="docs/media/made-by-aerless.svg" alt="Made by Aerless AI" height="56"></a>
+</p>
+
+<p align="center">
+  <a href="#get-started"><b>Get started</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#use-it-from-your-computer"><b>Use the API</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#models-and-speed"><b>Models</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#build-from-source"><b>Build</b></a>
+</p>
+
+<br>
+
+**Stop paying per token.** TokenCast runs a real language model on the phone in your drawer and serves it to every computer in your house through the OpenAI API. Plug it in, pick a model, tap **Turn on**, and OpenCode, your scripts and any OpenAI SDK can use it like a cloud model, except the prompts never leave your home and there is no bill.
+
+Under the hood is [llama.cpp](https://github.com/ggml-org/llama.cpp)'s `llama-server`, wrapped in an app that is built to stay up for months. It restarts the server when it crashes, comes back after a reboot, and holds off Android's battery saver, so a phone on a charger becomes a quiet, always-on AI box.
+
+<p align="center">
+  <img src="docs/media/screens.png" alt="TokenCast screens: the server writing at 44.8 tokens per second, a chat reply, the Connect card with base URL and API key, and the model list" width="100%">
+</p>
+
+<p align="center"><sub>Server, Chat, Connect and Models. Screenshots from the Android emulator.</sub></p>
+
+## Get started
+
+<p align="center">
+  <a href="https://github.com/izevo/tokencast/releases/latest/download/TokenCast.apk"><img alt="Download TokenCast.apk" src="https://img.shields.io/badge/Download-TokenCast.apk-BC82F3?style=for-the-badge&logo=android&logoColor=white&labelColor=1C1C1E" height="44"></a>
+</p>
+
+1. On your phone, tap **Download** above and open the file. If Android asks, allow installs from your browser.
+2. In TokenCast, open **Models**, download one, and tap **Turn on**.
+3. Copy the URL and key from **Connect** into your app. Done.
+
+## Why a phone
+
+Most people have a capable computer sitting unused in a drawer. A recent mid-range phone has eight CPU cores and 8 GB of memory, enough to run a small model at reading speed. TokenCast puts it to work.
+
+| | TokenCast on a spare phone | A cloud API | A model on your laptop |
+| --- | --- | --- | --- |
+| Cost per token | **Nothing** | Billed per token | Nothing |
+| Where your prompts go | **Stay on your network** | Sent to the provider | Stay on your laptop |
+| Available while your laptop sleeps | **Yes, it's a separate device** | Yes | No |
+| Slows down your main computer | **No** | No | Yes, it uses your CPU and RAM |
+| Hardware you need to buy | **None, if you have an old phone** | None | None |
+| Model quality | Small models, 0.6B to 4B | The largest models | Depends on your laptop |
+
+TokenCast is not trying to replace a frontier model. It's a free, private, always-available model for the many small jobs that don't need one: tab completion, summaries, commit messages, quick questions, tool calls from scripts, and agents that run all night.
+
+## What you get
+
+<table>
+<tr>
+<td width="33%" valign="top"><b>An always-on server</b><br>A foreground service, a watchdog that restarts <code>llama-server</code> when it stops answering, a restart after reboot, and wake and Wi-Fi locks so it keeps serving with the screen off.</td>
+<td width="33%" valign="top"><b>The OpenAI API, unchanged</b><br><code>/v1/chat/completions</code>, <code>/v1/completions</code>, <code>/v1/models</code>, streaming and tool calls. Existing clients work without code changes.</td>
+<td width="33%" valign="top"><b>Models in one tap</b><br>A curated list of small models that run well on phones, downloaded straight from Hugging Face, plus import for any <code>.gguf</code> file.</td>
+</tr>
+<tr>
+<td valign="top"><b>Private by default</b><br>Inference runs on the phone. Every request needs an API key, and one switch limits the server to the phone itself.</td>
+<td valign="top"><b>A live dashboard</b><br>A GPU-drawn orb that reacts to the work, live tokens per second, a one-minute speed graph, memory, temperature and recent requests.</td>
+<td valign="top"><b>Tuned for phones</b><br>Pinned to the fast CPU cores, Cool, Balanced and Max presets, speculative decoding for code edits, and a quantized memory cache option for long contexts.</td>
+</tr>
+</table>
+
+## How it works
+
+<p align="center">
+  <img src="docs/media/how-it-works.svg" alt="Your computers send OpenAI API requests with an API key over Wi-Fi to the phone, where the TokenCast app supervises llama-server running a GGUF model. Tokens stream back." width="100%">
+</p>
+
+## Use it from your computer
+
+Any OpenAI client works. Use the address and key from the Connect card:
+
+```bash
+curl http://192.168.1.42:8080/v1/chat/completions \
+  -H "Authorization: Bearer sk-tc-your-key" \
+  -H "Content-Type: application/json" \
+  -d '{"model": "qwen3-0.6b-q4_0", "messages": [{"role": "user", "content": "Hello from my laptop"}]}'
+```
+
+```python
+from openai import OpenAI
+
+client = OpenAI(base_url="http://192.168.1.42:8080/v1", api_key="sk-tc-your-key")
+reply = client.chat.completions.create(
+    model="qwen3-0.6b-q4_0",
+    messages=[{"role": "user", "content": "Write a haiku about a charging phone"}],
+)
+print(reply.choices[0].message.content)
+```
+
+### OpenCode
+
+Tap **Copy OpenCode config** on the Connect card and paste it into `opencode.json`. It fills in your phone's address, key, model and context size:
+
+```json
+{
+  "$schema": "https://opencode.ai/config.json",
+  "provider": {
+    "tokencast": {
+      "npm": "@ai-sdk/openai-compatible",
+      "name": "TokenCast (phone)",
+      "options": { "baseURL": "http://192.168.1.42:8080/v1", "apiKey": "sk-tc-your-key" },
+      "models": { "qwen3-0.6b-q4_0": { "name": "Qwen3 0.6B on my phone", "tool_call": true } }
+    }
+  },
+  "model": "tokencast/qwen3-0.6b-q4_0"
+}
+```
+
+## Watching it work
+
+<img src="docs/media/demo.gif" alt="The orb turns from blue to violet as a request arrives, shows Reading while the prompt is processed, then counts tokens per second as the answer streams" width="280" align="right">
+
+The Server screen shows what the phone is doing at a glance. The orb is grey when the server is off, amber while the model loads, blue when it is ready, and swirls violet and pink while it answers. Speed is counted live from the tokens being written, and a glow runs around the edge of the screen while a request is in progress.
+
+Below the orb are a one-minute speed graph, the phone's memory, temperature and battery, and the last few requests with how much each one read and wrote.
+
+Chat lets you talk to the model on the phone itself, which is handy for checking that a new model works before you connect anything else.
+
+<br clear="right">
+
+## Models and speed
+
+Measured on a Realme 9 Pro+, a 2022 mid-range phone. Newer chips with faster memory write faster, so a recent flagship will beat these numbers. Got one? Turn the server on, send a request, and [post the speed it shows](../../issues/new?title=Speed%20report) so it can go in this table.
+
+| Model | Download | Answer speed | Good for |
+| --- | --- | --- | --- |
+| Qwen3 0.6B | 364 MB | 30 tok/s, measured | Chat and quick tasks |
+| Qwen3 0.6B (Q8) | 609 MB | about 20 tok/s | Same model, more precise |
+| Gemma 3 1B | 688 MB | about 18 tok/s | Writing |
+| Llama 3.2 1B | 737 MB | about 17 tok/s | General use |
+| Qwen2.5 Coder 1.5B | 1.0 GB | about 12 tok/s | Code |
+| Qwen3 1.7B | 1.0 GB | about 11 tok/s | Smarter answers, still quick |
+| mini-coder 1.7B | 1.0 GB | 9 tok/s, measured | Coding agents |
+| Qwen3 4B | 2.4 GB | about 5 tok/s | The smartest that fits in 8 GB |
+
+Small models are good at short answers, summaries, simple edits and tool calls. They are not a replacement for a large hosted model on hard problems.
+
+Settings has three performance presets. **Cool** is gentle enough to run all day, **Balanced** is the default, and **Max** uses every core with a longer memory and will warm the phone up. You can also set threads, context length and how many requests run at once, and turn on speculative decoding, which speeds up answers that repeat text, such as code edits.
+
+## Keeping it on
+
+TokenCast is meant for a phone that sits on a charger and does nothing else. To keep it running:
+
+- The server runs in a foreground service with a wake lock and a Wi-Fi lock, so the screen can be off.
+- A supervisor restarts `llama-server` if it crashes or stops answering, and a background job brings the service back if Android stops it.
+- It starts again by itself after the phone reboots.
+- **Settings → Stay on all the time** walks you through turning off battery optimisation for the app.
+
+Some phone makers stop background apps more aggressively than stock Android. On Realme, OPPO and OnePlus phones, also open App info → Battery usage, turn on **Allow auto launch**, then lock TokenCast in the Recents screen. [dontkillmyapp.com](https://dontkillmyapp.com) has instructions for other brands.
+
+## Security
+
+- Every request needs the API key. TokenCast makes a random key on first launch, and you can replace it in Settings.
+- The server uses plain HTTP on your local network. Don't forward its port to the internet. To reach it from outside your home, use a VPN such as Tailscale or WireGuard.
+- Turn off **Settings → Network → Reachable on Wi-Fi** to accept connections only from apps on the phone itself.
+- Chat runs on the phone, and nothing you type leaves it. The app only goes online to download the models you choose.
+
+## Build from source
+
+You need JDK 17, the Android SDK with NDK r29 and CMake, and about 2 GB of free disk space.
+
+```bash
+git clone --recursive https://github.com/izevo/tokencast.git
+cd tokencast
+./scripts/build-llama-server.sh           # cross-compiles llama-server into the app's jniLibs
+cd android && ./gradlew assembleRelease   # APK lands in app/build/outputs/apk/release/
+```
+
+`llama-server` is built for ARMv8.2 with dot-product and FP16 instructions, which covers most phones from 2019 onwards. Set `TOKENCAST_ARM_ARCH` to target something else, such as `armv8.6-a+dotprod+fp16+i8mm` for newer chips.
+
+`scripts/bench.py` tests a running phone from your computer: API checks, prefill and generation speed, tool calls and a long soak run, with temperatures logged over adb.
+
+### Inside the app
+
+The app ships `llama-server` as a native library (`libllama_server.so`) so that Android unpacks it somewhere it is allowed to run. `ServerService` starts it as a child process with the settings you chose, watches its health endpoint, and restarts it when needed. The interface is plain Android Views and Kotlin with no extra libraries. The orb and the edge glow are AGSL shaders on Android 13 and newer, with a simpler gradient on older phones.
+
+## Contributing
+
+Bug reports with your phone model and Android version are the most useful thing right now, along with measured speeds for models not yet tested on real hardware. Pull requests are welcome; please open an issue first for larger changes.
+
+## Credits and license
+
+<a href="https://aerless.ai"><img src="docs/media/aerless-mark.svg" alt="Aerless AI" height="40" align="left" hspace="14"></a>
+
+TokenCast is made by **[Aerless AI](https://aerless.ai)**. Aerless AI also runs a pay-as-you-go, OpenAI-compatible API for when you need bigger models than a phone can hold.
+
+<br clear="left">
+
+TokenCast is released under the [MIT License](LICENSE). It is built on [llama.cpp](https://github.com/ggml-org/llama.cpp) (MIT). Models are downloaded from their publishers on Hugging Face and remain under their own licenses, including the Gemma Terms of Use and the Llama 3.2 Community License.
+
+<br>
+
+<p align="center">
+  <a href="https://aerless.ai"><img src="docs/media/aerless-mark.svg" alt="Aerless AI" height="28"></a><br>
+  <sub>Made by <a href="https://aerless.ai">Aerless AI</a></sub>
+</p>
