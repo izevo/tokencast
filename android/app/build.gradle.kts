@@ -11,8 +11,8 @@ android {
         applicationId = "dev.tokencast"
         minSdk = 28
         targetSdk = 34
-        versionCode = 4
-        versionName = "0.3.1"
+        versionCode = 5
+        versionName = "0.4.0"
         ndk { abiFilters += "arm64-v8a" }
     }
 
@@ -32,4 +32,9 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
+}
+
+dependencies {
+    // QR scanner for pairing with CastCode (bundles zxing core and its own camera view, no Play Services needed)
+    implementation("com.journeyapps:zxing-android-embedded:4.3.0")
 }

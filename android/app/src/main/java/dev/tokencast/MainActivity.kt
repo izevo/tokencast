@@ -25,6 +25,8 @@ import android.widget.TextView
 import android.widget.Toast
 import java.util.concurrent.Executors
 
+private const val INSTALL = "curl -fsSL https://github.com/izevo/castcode/releases/latest/download/install.sh | sh"
+
 /** Four tabs: Server (status + connect), Chat, Models, Settings. Plain Views, built in code. */
 class MainActivity : Activity() {
 
@@ -58,6 +60,7 @@ class MainActivity : Activity() {
     private lateinit var urlText: TextView
     private lateinit var keyText: TextView
     private lateinit var recentBox: LinearLayout
+    private lateinit var castBox: LinearLayout
     private var recentSig = ""
 
     // Models tab
@@ -96,6 +99,7 @@ class MainActivity : Activity() {
     private fun handleIntent(i: Intent?) {
         i?.getStringExtra("download")?.let { id -> Models.byId(this, id)?.let { Models.download(this, it) } }
         if (i?.hasExtra("tab") == true) showTab(i.getIntExtra("tab", 0))
+        i?.data?.let { d -> Pairing.parse(d.toString())?.let { showTab(0); pairWith(it) } }
     }
 
     override fun onResume() { super.onResume(); tick() }
@@ -264,6 +268,9 @@ class MainActivity : Activity() {
         con.addView(u.pill("Copy OpenCode config", Ui.FILL, 15f) { copy("OpenCode config", openCodeConfig()) }, LinearLayout.LayoutParams(-1, u.dp(42)).apply { topMargin = u.dp(8) })
         con.addView(u.text("Any app that speaks the OpenAI API can use this phone: paste the URL and key into its custom provider settings.", 12.5f, Ui.SUB).apply { setPadding(0, u.dp(12), 0, 0) })
 
+        val cc = u.section(col, "CastCode")
+        castBox = u.vbox(); cc.addView(castBox); renderCast()
+
         totalsLine = u.text("", 13f, Ui.SUB).apply { setPadding(u.dp(4), u.dp(4), u.dp(4), u.dp(14)); setLineSpacing(0f, 1.25f) }
         col.addView(totalsLine)
 
@@ -335,7 +342,7 @@ class MainActivity : Activity() {
             setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aerless.ai"))) } catch (_: Exception) {} }
         }
         col.addView(by, LinearLayout.LayoutParams(-1, -2))
-        col.addView(u.text("TokenCast 0.3.1, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+        col.addView(u.text("TokenCast 0.4, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         return col
     }
 
@@ -421,6 +428,11 @@ class MainActivity : Activity() {
     @Deprecated("Activity API")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        com.google.zxing.integration.android.IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.let { r ->
+            val text = r.contents ?: return
+            Pairing.parse(text)?.let { pairWith(it) } ?: toast("That is not a CastCode pairing code")
+            return
+        }
         val uri = data?.data ?: return
         if (requestCode != 42 || resultCode != RESULT_OK) return
         val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { c ->
@@ -428,6 +440,60 @@ class MainActivity : Activity() {
         } ?: "model.gguf"
         toast("Copying $name")
         Models.import(this, uri, name) { err -> ui.post { modelsSig = ""; toast(err?.let { "Import failed: $it" } ?: "$name is ready") } }
+    }
+
+    // ---------- CastCode ----------
+
+    private fun renderCast() {
+        castBox.removeAllViews()
+        if (prefs.castWeb.isEmpty()) {
+            castBox.addView(u.text("Code with this phone from your computer. Install CastCode, run castcode pair in a terminal, then scan the code it shows.", 13f, Ui.SUB))
+            castBox.addView(u.pill("Scan pairing code", Ui.BLUE, 15f) { scanPairing() }, LinearLayout.LayoutParams(-1, u.dp(44)).apply { topMargin = u.dp(12) })
+            castBox.addView(u.pill("Copy install command", Ui.FILL, 14f) { copy("Install command", INSTALL) }, LinearLayout.LayoutParams(-1, u.dp(40)).apply { topMargin = u.dp(8) })
+        } else {
+            castBox.addView(u.label("Paired with"))
+            castBox.addView(u.text(prefs.castName, 17f, Color.WHITE, bold = true))
+            castBox.addView(u.text(prefs.castWeb, 12.5f, Ui.SUB, mono = true).apply { setPadding(0, u.dp(2), 0, 0) })
+            castBox.addView(u.pill("Open CastCode", Ui.BLUE, 15f) { startActivity(Intent(this, RemoteActivity::class.java)) }, LinearLayout.LayoutParams(-1, u.dp(44)).apply { topMargin = u.dp(12) })
+            val row = LinearLayout(this).apply { setPadding(0, u.dp(8), 0, 0) }
+            row.addView(u.pill("Pair again", Ui.FILL, 14f) { scanPairing() }, LinearLayout.LayoutParams(0, u.dp(40), 1f))
+            row.addView(u.pill("Unpair", Ui.FILL, 14f) { prefs.castWeb = ""; prefs.castPass = ""; prefs.castName = ""; renderCast() }, LinearLayout.LayoutParams(0, u.dp(40), 1f).apply { leftMargin = u.dp(8) })
+            castBox.addView(row)
+        }
+    }
+
+    private fun scanPairing() {
+        com.google.zxing.integration.android.IntentIntegrator(this)
+            .setDesiredBarcodeFormats(com.google.zxing.integration.android.IntentIntegrator.QR_CODE)
+            .setPrompt("Scan the code that castcode pair shows").setBeepEnabled(false).setOrientationLocked(true)
+            .initiateScan()
+    }
+
+    private fun pairWith(o: Pairing.Offer) {
+        val ctxPer = prefs.ctx / prefs.parallel.coerceAtLeast(1)
+        if (ctxPer >= 16384) return sendPairing(o)
+        AlertDialog.Builder(this).setTitle("Give CastCode more room?")
+            .setMessage("A coding agent reads a lot of text at once. Each request has ${ctxPer / 1024}K tokens of context now; CastCode works best with 16K or more. Switch to one request at a time with 16K context?")
+            .setPositiveButton("Switch") { _, _ -> prefs.ctx = 16384; prefs.parallel = 1; refreshSettings(); applyNow(); sendPairing(o) }
+            .setNegativeButton("Keep as is") { _, _ -> sendPairing(o) }
+            .setCancelable(false).show()
+    }
+
+    private fun sendPairing(o: Pairing.Offer) {
+        if (!prefs.lan) { prefs.lan = true; applyNow() }
+        toast("Pairing with ${o.name}")
+        val m = Models.byId(this, prefs.modelId); val url = baseUrl(); val key = prefs.apiKey
+        val ctxPer = prefs.ctx / prefs.parallel.coerceAtLeast(1)
+        io.execute {
+            val r = runCatching { Pairing.pair(o, url, key, m, ctxPer) }
+            ui.post {
+                r.onSuccess {
+                    prefs.castName = it.name; prefs.castWeb = it.web; prefs.castConnect = it.connect
+                    prefs.castUser = it.user; prefs.castPass = it.pass
+                    renderCast(); toast("Paired with ${it.name}")
+                }.onFailure { toast("Pairing failed: ${it.message ?: "could not reach ${o.name}"}") }
+            }
+        }
     }
 
     private fun baseUrl(): String {

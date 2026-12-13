@@ -51,6 +51,14 @@ class Prefs(ctx: Context) {
     var totalRestarts: Long get() = long("tRestart"); set(v) = setL("tRestart", v)
     var servingMs: Long get() = long("tServe"); set(v) = setL("tServe", v)
 
+    // The computer paired with CastCode (empty when none)
+    var castName: String get() = sp.getString("castName", "")!!; set(v) = sp.edit().putString("castName", v).apply()
+    var castWeb: String get() = sp.getString("castWeb", "")!!; set(v) = sp.edit().putString("castWeb", v).apply()
+    var castUser: String get() = sp.getString("castUser", "")!!; set(v) = sp.edit().putString("castUser", v).apply()
+    /** One-time sign-in link for CastCode's web interface; used on the next open, then cleared. */
+    var castConnect: String get() = sp.getString("castConnect", "")!!; set(v) = sp.edit().putString("castConnect", v).apply()
+    var castPass: String get() = sp.getString("castPass", "")!!; set(v) = sp.edit().putString("castPass", v).apply()
+
     var customModels: String
         get() = sp.getString("custom", "[]")!!
         set(v) = sp.edit().putString("custom", v).apply()

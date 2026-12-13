@@ -17,6 +17,7 @@
   <a href="#get-started"><b>Get started</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#use-it-from-your-computer"><b>Use the API</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#models-and-speed"><b>Models</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
+  <a href="#code-with-it-castcode"><b>CastCode</b></a>&nbsp;&nbsp;&nbsp;&nbsp;
   <a href="#build-from-source"><b>Build</b></a>
 </p>
 
@@ -118,6 +119,23 @@ Tap **Copy OpenCode config** on the Connect card and paste it into `opencode.jso
   "model": "tokencast/qwen3-0.6b-q4_0"
 }
 ```
+
+## Code with it: CastCode
+
+<a href="https://github.com/izevo/castcode"><img src="https://raw.githubusercontent.com/izevo/castcode/main/docs/media/castcode-mark.svg" alt="CastCode" width="72" align="left" hspace="14"></a>
+
+[CastCode](https://github.com/izevo/castcode) is a coding agent for your terminal, built on OpenCode and made to work with TokenCast. One QR code connects them:
+
+<br clear="left">
+
+```bash
+curl -fsSL https://github.com/izevo/castcode/releases/latest/download/install.sh | sh
+castcode pair
+```
+
+In TokenCast, open **Server → CastCode → Scan pairing code** and point the camera at your terminal. CastCode saves the phone as its model, and the phone gets **Open CastCode**, which shows the same coding sessions as your terminal so you can follow along or send prompts from the phone. CastCode comes with a compact agent for small models, six skills and web search built in.
+
+Phone models are small, so keep tasks focused and use 16K context (TokenCast offers to switch when you pair). Qwen3 1.7B or 4B handle tool calls better than the 0.6B model.
 
 ## Watching it work
 
