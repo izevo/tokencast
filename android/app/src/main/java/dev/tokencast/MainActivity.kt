@@ -342,7 +342,7 @@ class MainActivity : Activity() {
             setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aerless.ai"))) } catch (_: Exception) {} }
         }
         col.addView(by, LinearLayout.LayoutParams(-1, -2))
-        col.addView(u.text("TokenCast 0.4, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+        col.addView(u.text("TokenCast 0.5, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         return col
     }
 
@@ -457,7 +457,7 @@ class MainActivity : Activity() {
             castBox.addView(u.pill("Open CastCode", Ui.BLUE, 15f) { startActivity(Intent(this, RemoteActivity::class.java)) }, LinearLayout.LayoutParams(-1, u.dp(44)).apply { topMargin = u.dp(12) })
             val row = LinearLayout(this).apply { setPadding(0, u.dp(8), 0, 0) }
             row.addView(u.pill("Pair again", Ui.FILL, 14f) { scanPairing() }, LinearLayout.LayoutParams(0, u.dp(40), 1f))
-            row.addView(u.pill("Unpair", Ui.FILL, 14f) { prefs.castWeb = ""; prefs.castPass = ""; prefs.castName = ""; renderCast() }, LinearLayout.LayoutParams(0, u.dp(40), 1f).apply { leftMargin = u.dp(8) })
+            row.addView(u.pill("Unpair", Ui.FILL, 14f) { prefs.castWeb = ""; prefs.castPass = ""; prefs.castName = ""; prefs.castBridge = ""; prefs.castSecret = ""; Bridge.stop(); renderCast() }, LinearLayout.LayoutParams(0, u.dp(40), 1f).apply { leftMargin = u.dp(8) })
             castBox.addView(row)
         }
     }
@@ -490,6 +490,8 @@ class MainActivity : Activity() {
                 r.onSuccess {
                     prefs.castName = it.name; prefs.castWeb = it.web; prefs.castConnect = it.connect
                     prefs.castUser = it.user; prefs.castPass = it.pass
+                    prefs.castBridge = it.bridge; prefs.castSecret = it.secret
+                    Bridge.stop(); if (it.bridge.isNotEmpty()) Bridge.start(prefs)
                     renderCast(); toast("Paired with ${it.name}")
                 }.onFailure { toast("Pairing failed: ${it.message ?: "could not reach ${o.name}"}") }
             }
@@ -717,15 +719,26 @@ class MainActivity : Activity() {
         }
         if (sig == modelsSig) return
         modelsSig = sig
-        storageText.text = "%.1f GB free on this phone".format(Models.freeSpaceMb(this) / 1024.0)
+        val ram = Models.phoneRamGb()
+        storageText.text = (if (ram > 0) "This phone: $ram GB RAM, " else "") + "%.1f GB free storage".format(Models.freeSpaceMb(this) / 1024.0)
         modelsBox.removeAllViews()
         val (have, get) = all.partition { Models.isReady(this, it) }
         if (have.isNotEmpty()) {
             val box = u.section(modelsBox, "On this phone"); have.forEachIndexed { i, m -> box.addView(modelRow(m, i)) }
             if (have.size > 1) modelsBox.addView(u.text("Hold a model to delete it.", 12f, Ui.SUB).apply { setPadding(u.dp(4), 0, 0, u.dp(8)) })
         }
-        val box = u.section(modelsBox, if (have.isEmpty()) "Pick a model to download" else "Download")
-        get.forEachIndexed { i, m -> box.addView(modelRow(m, i)) }
+        // Grouped by size; models too big for this phone go last so nobody downloads 17 GB onto a 6 GB phone by mistake.
+        val (fit, tooBig) = get.partition { Models.fits(it, ram) }
+        for (tier in Models.tiers + "") {
+            val list = fit.filter { it.tier == tier }
+            if (list.isEmpty()) continue
+            val box = u.section(modelsBox, tier.ifEmpty { "Added by you" })
+            list.forEachIndexed { i, m -> box.addView(modelRow(m, i)) }
+        }
+        if (tooBig.isNotEmpty()) {
+            val box = u.section(modelsBox, "Needs a phone with more RAM")
+            tooBig.forEachIndexed { i, m -> box.addView(modelRow(m, i)) }
+        }
     }
 
     private fun modelRow(m: Model, i: Int): View {
@@ -736,6 +749,8 @@ class MainActivity : Activity() {
         val title = android.text.SpannableString((if (selected && ready) "●  " else "") + m.name)
         if (selected && ready) title.setSpan(android.text.style.ForegroundColorSpan(Ui.GREEN), 0, 1, 0)
         t.addView(u.text("", 16.5f, bold = selected && ready).apply { text = title })
+        if (!ready && Models.bestFor(Models.phoneRamGb())?.id == m.id)
+            t.addView(u.text("Best for this phone", 12f, Ui.GREEN, bold = true).apply { setPadding(0, u.dp(2), 0, u.dp(2)) })
         val dl = Models.state(this, m)
         val imp = Models.progress[m.id]
         val sizeMb = (if (m.bytes > 0) m.bytes else Models.sizeOnDisk(this, m)) / 1_048_576
@@ -746,7 +761,7 @@ class MainActivity : Activity() {
             dl != null -> "Starting download…"
             imp != null -> "Copying… ${imp / 1_048_576} MB"
             Models.errors[m.id] != null -> Models.errors[m.id]!!
-            else -> m.note + "\n" + listOf(if (sizeMb > 0) size else "", m.speed).filter { it.isNotEmpty() }.joinToString(", ")
+            else -> m.note + "\n" + listOf(if (sizeMb > 0) size else "", if (m.minRam > 0) "needs ${m.minRam} GB RAM" else "", m.speed).filter { it.isNotEmpty() }.joinToString(", ")
         }
         t.addView(u.text(detail, 12.5f, if (Models.errors[m.id] != null && dl == null) Ui.RED else Ui.SUB))
         row.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
@@ -755,10 +770,15 @@ class MainActivity : Activity() {
             dl != null -> row.addView(u.pill("Cancel", Ui.FILL2, 14f) { Models.cancel(this, m); modelsSig = "" }, lp)
             imp != null -> {}
             !ready -> row.addView(u.text("Download", 15f, Ui.BLUE, bold = true).apply { gravity = Gravity.CENTER_VERTICAL; setPadding(u.dp(12), u.dp(8), 0, u.dp(8)); setOnClickListener {
+                val ram = Models.phoneRamGb()
+                val go = { Models.download(this@MainActivity, m); modelsSig = ""; toast("Downloading ${m.name}. You can close the app.") }
                 if (m.bytes / 1_048_576 > Models.freeSpaceMb(this@MainActivity)) toast("Not enough free space")
-                else { Models.download(this@MainActivity, m); modelsSig = ""; toast("Downloading ${m.name}. You can close the app.") }
+                else if (!Models.fits(m, ram)) AlertDialog.Builder(this@MainActivity).setTitle("${m.name} may not run here")
+                    .setMessage("It needs a phone with about ${m.minRam} GB of RAM, and this one has $ram GB. Android may close the server while it loads.")
+                    .setPositiveButton("Download anyway") { _, _ -> go() }.setNegativeButton("Cancel", null).show()
+                else go()
             } })
-            selected -> row.addView(u.text("In use", 13f, Ui.SUB).apply { setPadding(u.dp(8), 0, 0, 0) })
+            selected -> row.addView(u.pill("Test speed", Ui.FILL2, 14f) { speedTest(m) }, lp)
             else -> {
                 row.addView(u.pill("Use", Ui.BLUE, 14f) {
                     prefs.modelId = m.id; modelsSig = ""
@@ -768,6 +788,44 @@ class MainActivity : Activity() {
         }
         if (ready && !selected) row.setOnLongClickListener { confirmDelete(m); true }
         return row
+    }
+
+    /** Measures this phone with the loaded model, through the running server, and offers the result to share. */
+    private fun speedTest(m: Model) {
+        if (!ServerService.alive || !ServerService.ready) { toast("Turn the server on first"); return }
+        val dlg = AlertDialog.Builder(this).setTitle("Testing ${m.name}…").setMessage("Reading a long prompt, then writing 128 tokens. This takes a few seconds to a minute.")
+            .setNegativeButton("Close", null).show()
+        Thread {
+            val res = runCatching {
+                // A fresh random prefix so the prompt cache cannot skip work.
+                val text = "Note ${System.nanoTime()}. " + "The phone in your drawer can run a language model and serve it to every computer on your network. ".repeat(24) +
+                    "Write a long story about a robot who learns to cook."
+                val body = org.json.JSONObject().put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", text)))
+                    .put("max_tokens", 128).put("temperature", 0.7).put("ignore_eos", true).put("stream", false)
+                    .put("chat_template_kwargs", org.json.JSONObject().put("enable_thinking", false))
+                val c = java.net.URL("http://127.0.0.1:${Prefs.PORT}/v1/chat/completions").openConnection() as java.net.HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5000; c.readTimeout = 300_000
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer ${prefs.apiKey}")
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                check(c.responseCode == 200) { "The server answered ${c.responseCode}" }
+                val tm = org.json.JSONObject(c.inputStream.bufferedReader().use { it.readText() }).getJSONObject("timings")
+                Triple(tm.optInt("prompt_n"), tm.optDouble("prompt_per_second"), tm.optDouble("predicted_per_second"))
+            }
+            ui.post {
+                dlg.dismiss()
+                res.onSuccess { (pn, pp, tg) ->
+                    val soc = if (android.os.Build.VERSION.SDK_INT >= 31) android.os.Build.SOC_MODEL else android.os.Build.HARDWARE
+                    val line = "TokenCast ${packageManager.getPackageInfo(packageName, 0).versionName}, ${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL} ($soc, ${Models.phoneRamGb()} GB), ${m.name}: " +
+                        "writes %.1f tok/s, reads %.0f tok/s".format(tg, pp)
+                    AlertDialog.Builder(this).setTitle("%.1f tokens/s".format(tg))
+                        .setMessage("Writing: %.1f tokens per second\nReading the prompt: %.0f tokens per second ($pn tokens)\n\n%s".format(tg, pp, line))
+                        .setPositiveButton("Copy result") { _, _ ->
+                            (getSystemService(CLIPBOARD_SERVICE) as android.content.ClipboardManager).setPrimaryClip(android.content.ClipData.newPlainText("TokenCast speed", line))
+                            toast("Copied. Share it in a GitHub issue or the comments.")
+                        }.setNegativeButton("Close", null).show()
+                }.onFailure { toast("Speed test failed: ${it.message}") }
+            }
+        }.start()
     }
 
     private fun confirmDelete(m: Model) {

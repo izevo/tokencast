@@ -157,9 +157,14 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
         val t0 = System.currentTimeMillis(); var tFirst = 0L
         try {
             val msgs = JSONArray()
-            history.takeLast(12).forEach { (r, c) -> msgs.put(JSONObject().put("role", r).put("content", c)) }
+            // Small models drift without instructions (coding-tuned ones invent a task for "hi"), so set the scene.
+            msgs.put(JSONObject().put("role", "system").put("content",
+                "You are a friendly assistant in a chat app on the user's phone. Reply to exactly what the user says. " +
+                "For greetings or small talk, answer in one short sentence. Only write code when the user asks for code. " +
+                "Never invent files, errors or tasks the user did not mention."))
+            history.takeLast(8).forEach { (r, c) -> msgs.put(JSONObject().put("role", r).put("content", c)) }
             val body = JSONObject().put("model", prefs.modelId).put("messages", msgs).put("stream", true)
-                .put("temperature", 0.7).put("max_tokens", 1024)
+                .put("temperature", 0.6).put("top_p", 0.9).put("max_tokens", 1024)
                 .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
             val c = URL("http://127.0.0.1:${Prefs.PORT}/v1/chat/completions").openConnection() as HttpURLConnection
             conn = c

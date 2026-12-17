@@ -64,7 +64,7 @@ TokenCast is not trying to replace a frontier model. It's a free, private, alway
 <tr>
 <td width="33%" valign="top"><b>An always-on server</b><br>A foreground service, a watchdog that restarts <code>llama-server</code> when it stops answering, a restart after reboot, and wake and Wi-Fi locks so it keeps serving with the screen off.</td>
 <td width="33%" valign="top"><b>The OpenAI API, unchanged</b><br><code>/v1/chat/completions</code>, <code>/v1/completions</code>, <code>/v1/models</code>, streaming and tool calls. Existing clients work without code changes.</td>
-<td width="33%" valign="top"><b>Models in one tap</b><br>A curated list of small models that run well on phones, downloaded straight from Hugging Face, plus import for any <code>.gguf</code> file.</td>
+<td width="33%" valign="top"><b>Models in one tap</b><br>21 models from 364 MB to 30B, matched to your phone's RAM, with a built-in speed test. Downloaded straight from Hugging Face, plus import for any <code>.gguf</code> file.</td>
 </tr>
 <tr>
 <td valign="top"><b>Private by default</b><br>Inference runs on the phone. Every request needs an API key, and one switch limits the server to the phone itself.</td>
@@ -151,20 +151,56 @@ Chat lets you talk to the model on the phone itself, which is handy for checking
 
 ## Models and speed
 
-Measured on a Realme 9 Pro+, a 2022 mid-range phone. Newer chips with faster memory write faster, so a recent flagship will beat these numbers. Got one? Turn the server on, send a request, and [post the speed it shows](../../issues/new?title=Speed%20report) so it can go in this table.
+TokenCast now lists 21 models, from 364 MB for any phone up to 30B models for 24 GB flagships. The **Models** tab reads your phone's RAM, marks the **Best for this phone** pick, and warns you before you download something too big to run.
 
-| Model | Download | Answer speed | Good for |
+**On flagships it flies.** After our first video, a viewer with a 2026 flagship (Galaxy S26 class) reported **over 200 tokens per second** and asked for bigger models to do real work, like building presentations. That's why the 8B to 30B models below are here. We measured the mid-range numbers ourselves; the flagship number is a viewer report we haven't verified yet. Got a fast phone? Open **Models**, tap **Test speed** on the model you're using, tap **Copy result**, and [post it here](../../issues/new?title=Speed%20report) so it can go in this table.
+
+Speeds below were measured on a Realme 9 Pro+ (Dimensity 920, 8 GB), a 2022 mid-range phone. Recent flagship chips are several times faster.
+
+**Fast, for any phone**
+
+| Model | Download | RAM | Good for |
 | --- | --- | --- | --- |
-| Qwen3 0.6B | 364 MB | 30 tok/s, measured | Chat and quick tasks |
-| Qwen3 0.6B (Q8) | 609 MB | about 20 tok/s | Same model, more precise |
-| Gemma 3 1B | 688 MB | about 18 tok/s | Writing |
-| Llama 3.2 1B | 737 MB | about 17 tok/s | General use |
-| Qwen2.5 Coder 1.5B | 1.0 GB | about 12 tok/s | Code |
-| Qwen3 1.7B | 1.0 GB | about 11 tok/s | Smarter answers, still quick |
-| mini-coder 1.7B | 1.0 GB | 9 tok/s, measured | Coding agents |
-| Qwen3 4B | 2.4 GB | about 5 tok/s | The smartest that fits in 8 GB |
+| Qwen3 0.6B | 364 MB | 2 GB+ | Chat and quick tasks. 30 tok/s, measured |
+| Qwen3.5 0.8B | 484 MB | 3 GB+ | Newer and smarter than Qwen3 0.6B |
+| Qwen3 0.6B (Q8) | 609 MB | 3 GB+ | Same model, more precise |
+| Gemma 3 1B | 688 MB | 4 GB+ | Writing |
+| Llama 3.2 1B | 737 MB | 4 GB+ | General use |
+| Qwen2.5 Coder 1.5B | 1.0 GB | 6 GB+ | Code |
+| Qwen3 1.7B | 1.0 GB | 6 GB+ | Smarter answers, still quick |
+| mini-coder 1.7B | 1.0 GB | 6 GB+ | Shell-style coding agents. 9 tok/s, measured |
+| Qwen3.5 2B | 1.1 GB | 6 GB+ | Best small model for its size |
 
-Small models are good at short answers, summaries, simple edits and tool calls. They are not a replacement for a large hosted model on hard problems.
+**Balanced, 8 GB+ phones**
+
+| Model | Download | RAM | Good for |
+| --- | --- | --- | --- |
+| Qwen3 4B Instruct 2507 | 2.2 GB | 8 GB+ | All-rounder that answers right away |
+| Qwen3 4B | 2.2 GB | 8 GB+ | Reasoning; thinks before answering |
+| Phi-4 mini 3.8B | 2.3 GB | 8 GB+ | Maths and code |
+| Qwen3.5 4B | 2.4 GB | 8 GB+ | Newest 4B |
+| Gemma 4 E2B | 2.8 GB | 8 GB+ | Google's phone-first model, natural writing |
+
+**Flagship, 12 GB+ phones**
+
+| Model | Download | RAM | Good for |
+| --- | --- | --- | --- |
+| Gemma 4 E4B | 4.5 GB | 12 GB+ | Writing, longer answers |
+| Qwen3 8B | 4.7 GB | 12 GB+ | Big step up in quality |
+| Qwen3.5 9B | 5.0 GB | 12 GB+ | Best for 12 GB phones; good with CastCode |
+
+**Big, 16 to 24 GB phones**
+
+| Model | Download | RAM | Good for |
+| --- | --- | --- | --- |
+| Gemma 4 12B | 6.3 GB | 16 GB+ | Desktop-class answers |
+| gpt-oss 20B | 10.7 GB | 16 GB+ | OpenAI's open model; only 3.6B active, so fast for its size |
+| Qwen3 30B-A3B Instruct | 16.2 GB | 24 GB+ | 30B quality at 3B speed |
+| Qwen3 Coder 30B-A3B | 16.2 GB | 24 GB+ | The strongest coding model for CastCode |
+
+Any other `.gguf` works too: paste a Hugging Face link or import a file in **Models**.
+
+Small models are good at short answers, summaries, simple edits and tool calls. The 8B to 30B models on a flagship get much closer to hosted models, but none of them replace a frontier model on hard problems.
 
 Settings has three performance presets. **Cool** is gentle enough to run all day, **Balanced** is the default, and **Max** uses every core with a longer memory and will warm the phone up. You can also set threads, context length and how many requests run at once, and turn on speculative decoding, which speeds up answers that repeat text, such as code edits.
 

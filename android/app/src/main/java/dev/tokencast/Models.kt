@@ -12,29 +12,77 @@ import java.util.concurrent.ConcurrentHashMap
 data class Model(
     val id: String, val name: String, val note: String, val url: String, val bytes: Long,
     val custom: Boolean = false, val speed: String = "",
+    /** Phone RAM (GB, as sold) the model needs to run without being killed. */
+    val minRam: Int = 0,
+    val tier: String = "",
 )
 
 object Models {
     private const val HF = "https://huggingface.co"
+    const val FAST = "Fast, for any phone"
+    const val BALANCED = "Balanced, 8 GB+ phones"
+    const val FLAGSHIP = "Flagship, 12 GB+ phones"
+    const val PRO = "Big, 16-24 GB phones"
+    val tiers = listOf(FAST, BALANCED, FLAGSHIP, PRO)
 
+    // Speeds marked "measured" are from a Dimensity 920 (Realme 9 Pro+). Newer flagship chips are several times faster.
     val catalog = listOf(
         Model("qwen3-0.6b-q4_0", "Qwen3 0.6B", "The fastest. Good for chat and quick tasks.",
-            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf", 382_156_480, speed = "measured 30 tok/s"),
+            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf", 382_156_480, speed = "measured 30 tok/s", minRam = 2, tier = FAST),
+        Model("qwen3.5-0.8b-q4_0", "Qwen3.5 0.8B", "Newer and smarter than Qwen3 0.6B, almost as fast.",
+            "$HF/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_0.gguf", 507_154_688, minRam = 3, tier = FAST),
         Model("qwen3-0.6b-q8_0", "Qwen3 0.6B (Q8)", "Same model, more precise answers.",
-            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf", 639_447_744, speed = "about 20 tok/s"),
+            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q8_0.gguf", 639_447_744, minRam = 3, tier = FAST),
         Model("gemma-3-1b-q4_0", "Gemma 3 1B", "Google's small model. Good at writing.",
-            "$HF/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_0.gguf", 721_918_496, speed = "about 18 tok/s"),
+            "$HF/unsloth/gemma-3-1b-it-GGUF/resolve/main/gemma-3-1b-it-Q4_0.gguf", 721_918_496, minRam = 4, tier = FAST),
         Model("llama-3.2-1b-q4_0", "Llama 3.2 1B", "Meta's small all-rounder.",
-            "$HF/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf", 773_025_824, speed = "about 17 tok/s"),
+            "$HF/unsloth/Llama-3.2-1B-Instruct-GGUF/resolve/main/Llama-3.2-1B-Instruct-Q4_0.gguf", 773_025_824, minRam = 4, tier = FAST),
         Model("qwen2.5-coder-1.5b-q4_0", "Qwen2.5 Coder 1.5B", "Made for code.",
-            "$HF/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_0.gguf", 1_066_227_264, speed = "about 12 tok/s"),
+            "$HF/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_0.gguf", 1_066_227_264, minRam = 6, tier = FAST),
         Model("qwen3-1.7b-q4_0", "Qwen3 1.7B", "Noticeably smarter, still quick.",
-            "$HF/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf", 1_056_782_912, speed = "about 11 tok/s"),
-        Model("mini-coder-1.7b-iq4_nl", "mini-coder 1.7B", "Tuned for coding agents.",
-            "$HF/sizzlebop/mini-coder-1.7b-IQ4_NL-GGUF/resolve/main/mini-coder-1.7b-iq4_nl-imat.gguf", 1_054_419_264, speed = "measured 9 tok/s"),
-        Model("qwen3-4b-q4_0", "Qwen3 4B", "The smartest that fits. Slow.",
-            "$HF/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf", 2_375_773_472, speed = "about 5 tok/s"),
+            "$HF/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf", 1_056_782_912, minRam = 6, tier = FAST),
+        Model("mini-coder-1.7b-iq4_nl", "mini-coder 1.7B", "Tuned for coding agents that run shell commands.",
+            "$HF/sizzlebop/mini-coder-1.7b-IQ4_NL-GGUF/resolve/main/mini-coder-1.7b-iq4_nl-imat.gguf", 1_054_419_264, speed = "measured 9 tok/s", minRam = 6, tier = FAST),
+        Model("qwen3.5-2b-q4_0", "Qwen3.5 2B", "Best small model for its size.",
+            "$HF/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf", 1_214_873_856, minRam = 6, tier = FAST),
+
+        Model("qwen3-4b-2507-q4_0", "Qwen3 4B Instruct 2507", "Strong all-rounder. Answers right away, no long thinking.",
+            "$HF/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_0.gguf", 2_375_773_280, minRam = 8, tier = BALANCED),
+        Model("qwen3-4b-q4_0", "Qwen3 4B", "Thinks before answering. Good at reasoning.",
+            "$HF/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf", 2_375_773_472, speed = "about 5 tok/s", minRam = 8, tier = BALANCED),
+        Model("phi-4-mini-q4_k_m", "Phi-4 mini 3.8B", "Microsoft's small model. Good at maths and code.",
+            "$HF/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf", 2_491_874_272, minRam = 8, tier = BALANCED),
+        Model("qwen3.5-4b-q4_0", "Qwen3.5 4B", "Newest 4B. Smart and still phone-sized.",
+            "$HF/unsloth/Qwen3.5-4B-GGUF/resolve/main/Qwen3.5-4B-Q4_0.gguf", 2_583_221_408, minRam = 8, tier = BALANCED),
+        Model("gemma-4-e2b-q4_0", "Gemma 4 E2B", "Google's model built for phones. Natural writing.",
+            "$HF/unsloth/gemma-4-E2B-it-GGUF/resolve/main/gemma-4-E2B-it-Q4_0.gguf", 3_041_378_400, minRam = 8, tier = BALANCED),
+
+        Model("gemma-4-e4b-q4_0", "Gemma 4 E4B", "Bigger phone-first Gemma. Great writer.",
+            "$HF/unsloth/gemma-4-E4B-it-GGUF/resolve/main/gemma-4-E4B-it-Q4_0.gguf", 4_836_002_944, minRam = 12, tier = FLAGSHIP),
+        Model("qwen3-8b-q4_k_m", "Qwen3 8B", "Big step up in quality. Thinks before answering.",
+            "$HF/unsloth/Qwen3-8B-GGUF/resolve/main/Qwen3-8B-Q4_K_M.gguf", 5_027_784_512, minRam = 12, tier = FLAGSHIP),
+        Model("qwen3.5-9b-q4_0", "Qwen3.5 9B", "The best model for 12 GB phones. Good for coding agents.",
+            "$HF/unsloth/Qwen3.5-9B-GGUF/resolve/main/Qwen3.5-9B-Q4_0.gguf", 5_379_417_312, minRam = 12, tier = FLAGSHIP),
+        Model("gemma-4-12b-q4_0", "Gemma 4 12B", "Desktop-class answers on a 16 GB phone.",
+            "$HF/unsloth/gemma-4-12b-it-GGUF/resolve/main/gemma-4-12b-it-Q4_0.gguf", 6_738_475_840, minRam = 16, tier = PRO),
+        Model("gpt-oss-20b-q4_0", "gpt-oss 20B", "OpenAI's open model. Only 3.6B active, so it is fast for its size.",
+            "$HF/unsloth/gpt-oss-20b-GGUF/resolve/main/gpt-oss-20b-Q4_0.gguf", 11_501_495_488, minRam = 16, tier = PRO),
+        Model("qwen3-30b-a3b-2507-q4_0", "Qwen3 30B-A3B Instruct", "30B quality with 3B speed. Needs a 24 GB phone.",
+            "$HF/unsloth/Qwen3-30B-A3B-Instruct-2507-GGUF/resolve/main/Qwen3-30B-A3B-Instruct-2507-Q4_0.gguf", 17_379_987_872, minRam = 24, tier = PRO),
+        Model("qwen3-coder-30b-a3b-q4_0", "Qwen3 Coder 30B-A3B", "The coding model for CastCode. Needs a 24 GB phone.",
+            "$HF/unsloth/Qwen3-Coder-30B-A3B-Instruct-GGUF/resolve/main/Qwen3-Coder-30B-A3B-Instruct-Q4_0.gguf", 17_379_990_688, minRam = 24, tier = PRO),
     )
+
+    /** Phone RAM in GB as sold (rounded up from what Linux reports, which is a bit less). */
+    fun phoneRamGb(): Int {
+        val mb = Device.memMb()?.second ?: return 0
+        return listOf(2, 3, 4, 6, 8, 10, 12, 16, 18, 20, 24, 32).firstOrNull { it * 1024 >= mb * 1.02 } ?: (mb / 1024).toInt()
+    }
+    fun fits(m: Model, ramGb: Int) = m.minRam == 0 || ramGb == 0 || ramGb >= m.minRam
+
+    /** The best catalog model that fits comfortably: the biggest whose need is at most this phone's RAM. */
+    fun bestFor(ramGb: Int): Model? = catalog.filter { fits(it, ramGb) }
+        .maxWithOrNull(compareBy<Model>({ it.minRam }, { if (it.id.startsWith("qwen3.5") || it.id.startsWith("gemma-4")) 1 else 0 }, { it.bytes }))
 
     // ---------- custom models ----------
 
@@ -134,7 +182,7 @@ object Models {
             .setDestinationInExternalFilesDir(ctx, "models", "${m.id}.gguf.dl")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true).setAllowedOverRoaming(false)
-            .addRequestHeader("User-Agent", "tokencast-android/0.3")
+            .addRequestHeader("User-Agent", "tokencast-android/0.5")
         ids(ctx).edit().putLong(m.id, dm(ctx).enqueue(req)).apply()
     }
 

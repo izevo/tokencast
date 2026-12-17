@@ -57,6 +57,8 @@ class Prefs(ctx: Context) {
     var castUser: String get() = sp.getString("castUser", "")!!; set(v) = sp.edit().putString("castUser", v).apply()
     /** One-time sign-in link for CastCode's web interface; used on the next open, then cleared. */
     var castConnect: String get() = sp.getString("castConnect", "")!!; set(v) = sp.edit().putString("castConnect", v).apply()
+    var castBridge: String get() = sp.getString("castBridge", "")!!; set(v) = sp.edit().putString("castBridge", v).apply()
+    var castSecret: String get() = sp.getString("castSecret", "")!!; set(v) = sp.edit().putString("castSecret", v).apply()
     var castPass: String get() = sp.getString("castPass", "")!!; set(v) = sp.edit().putString("castPass", v).apply()
 
     var customModels: String

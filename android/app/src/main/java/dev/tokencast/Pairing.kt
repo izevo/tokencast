@@ -13,8 +13,9 @@ import java.net.URL
  * with the address and password of its CastCode server so the phone can drive it.
  */
 object Pairing {
-    class Offer(val url: String, val token: String, val name: String)
-    class Result(val name: String, val web: String, val connect: String, val user: String, val pass: String)
+    class Offer(val url: String, val token: String, val name: String, val remote: String? = null)
+    class Result(val name: String, val web: String, val connect: String, val user: String, val pass: String,
+                 val bridge: String = "", val secret: String = "")
 
     fun parse(text: String): Offer? {
         val u = runCatching { Uri.parse(text.trim()) }.getOrNull() ?: return null
@@ -22,11 +23,18 @@ object Pairing {
         val url = u.getQueryParameter("u") ?: return null
         val token = u.getQueryParameter("t") ?: return null
         if (!url.startsWith("http://") && !url.startsWith("https://")) return null
-        return Offer(url.trimEnd('/'), token, u.getQueryParameter("n") ?: "your computer")
+        val remote = u.getQueryParameter("r")?.takeIf { it.startsWith("https://") }?.trimEnd('/')
+        return Offer(url.trimEnd('/'), token, u.getQueryParameter("n") ?: "your computer", remote)
     }
 
     /** Blocking: call off the main thread. */
     fun pair(o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int): Result {
+        // Same Wi-Fi first; if the router keeps devices apart, go through the computer's internet address.
+        return try { pairAt(o.url, 3000, o, baseUrl, apiKey, model, context) }
+        catch (e: java.io.IOException) { pairAt(o.remote ?: throw e, 15000, o, baseUrl, apiKey, model, context) }
+    }
+
+    private fun pairAt(url: String, connect: Int, o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int): Result {
         val body = JSONObject()
             .put("token", o.token)
             .put("baseURL", baseUrl)
@@ -37,9 +45,9 @@ object Pairing {
                 .put("name", model?.name ?: "Phone model")
                 .put("context", context)
                 .put("output", minOf(4096, context / 4)))
-        val c = URL("${o.url}/pair").openConnection() as HttpURLConnection
+        val c = URL("$url/pair").openConnection() as HttpURLConnection
         try {
-            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 6000; c.readTimeout = 40000
+            c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = connect; c.readTimeout = 40000
             c.setRequestProperty("Content-Type", "application/json")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
             val code = c.responseCode
@@ -47,7 +55,8 @@ object Pairing {
             val j = runCatching { JSONObject(text) }.getOrNull()
             if (code !in 200..299) throw IllegalStateException(j?.optString("error")?.takeIf { it.isNotEmpty() } ?: "The computer said $code")
             j ?: throw IllegalStateException("The computer sent an empty answer")
-            return Result(j.optString("name", o.name), j.getString("web"), j.optString("connect", ""), j.optString("user", "opencode"), j.getString("password"))
+            return Result(j.optString("name", o.name), j.getString("web"), j.optString("connect", ""), j.optString("user", "opencode"), j.getString("password"),
+                j.optString("bridge", ""), j.optString("secret", ""))
         } finally { c.disconnect() }
     }
 }

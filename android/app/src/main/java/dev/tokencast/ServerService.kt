@@ -34,6 +34,7 @@ class ServerService : Service() {
     data class Req(val at: Long, val promptTok: Int, val promptTps: Double, val genTok: Int, val genTps: Double)
 
     companion object {
+        @Volatile var appCtx: Context? = null
         const val ACTION_START = "dev.tokencast.START"     // (re)start with current settings, switches it on
         const val ACTION_STOP = "dev.tokencast.STOP"       // switches it off
         const val ACTION_ENSURE = "dev.tokencast.ENSURE"   // start only if switched on and not running
@@ -90,6 +91,7 @@ class ServerService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onCreate() {
+        appCtx = applicationContext
         super.onCreate()
         prefs = Prefs(this)
         if (Build.VERSION.SDK_INT >= 26)
@@ -109,6 +111,7 @@ class ServerService : Service() {
         alive = true
         if (serviceSince == 0L) serviceSince = System.currentTimeMillis()
         acquireLocks()
+        Bridge.start(prefs)
         if (supervisor?.isAlive != true) {
             restartNow = false
             supervisor = Thread({ supervise() }, "tc-supervisor").apply { start() }
@@ -132,6 +135,7 @@ class ServerService : Service() {
 
     private fun shutdown() {
         stopping = true
+        Bridge.stop()
         supervisor?.interrupt(); supervisor = null
         killProc(); releaseLocks()
         alive = false; running = false; ready = false; busy = false; pid = -1
