@@ -135,7 +135,9 @@ castcode pair
 
 In TokenCast, open **Server → CastCode → Scan pairing code** and point the camera at your terminal. CastCode saves the phone as its model, and the phone gets **Open CastCode**, which shows the same coding sessions as your terminal so you can follow along or send prompts from the phone. CastCode comes with a compact agent for small models, six skills and web search built in.
 
-Phone models are small, so keep tasks focused and use 16K context (TokenCast offers to switch when you pair). Qwen3 1.7B or 4B handle tool calls better than the 0.6B model.
+It works even when your Wi-Fi keeps devices apart (common in offices, hotels and some home routers): the phone then reaches CastCode over the internet instead, with nothing to set up.
+
+Keep tasks focused and use 16K context (TokenCast offers to switch when you pair). Tool calls need a model of 4B or more: Qwen3.5 4B on 8 GB phones, Qwen3.5 9B on 12 GB phones, or Qwen3 Coder 30B-A3B on 24 GB phones. The 0.6B model tends to describe code instead of running the tools.
 
 ## Watching it work
 
