@@ -104,7 +104,7 @@ object Device {
 
     /** Live progress from /slots: is anything generating, and total tokens decoded so far in active requests. */
     fun slots(key: String): Pair<Boolean, Long>? = runCatching {
-        val c = URL("http://127.0.0.1:${Prefs.PORT}/slots").openConnection() as HttpURLConnection
+        val c = URL("http://127.0.0.1:${Prefs.LLAMA_PORT}/slots").openConnection() as HttpURLConnection
         c.connectTimeout = 800; c.readTimeout = 800
         c.setRequestProperty("Authorization", "Bearer $key")
         val a = org.json.JSONArray(c.inputStream.bufferedReader().readText())
@@ -124,7 +124,7 @@ object Device {
 
     /** Reads llama-server's Prometheus /metrics endpoint. */
     fun metrics(key: String): Metrics? = runCatching {
-        val c = URL("http://127.0.0.1:${Prefs.PORT}/metrics").openConnection() as HttpURLConnection
+        val c = URL("http://127.0.0.1:${Prefs.LLAMA_PORT}/metrics").openConnection() as HttpURLConnection
         c.connectTimeout = 800; c.readTimeout = 800
         c.setRequestProperty("Authorization", "Bearer $key")
         val text = c.inputStream.bufferedReader().readText()

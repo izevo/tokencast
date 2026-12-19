@@ -61,12 +61,20 @@ class Prefs(ctx: Context) {
     var castSecret: String get() = sp.getString("castSecret", "")!!; set(v) = sp.edit().putString("castSecret", v).apply()
     var castPass: String get() = sp.getString("castPass", "")!!; set(v) = sp.edit().putString("castPass", v).apply()
 
+    /** Last time the provider list was checked on GitHub. */
+    var catalogCheckedAt: Long get() = long("catChecked"); set(v) = setL("catChecked", v)
+    /** The Chat tab answers through the router (cloud first) instead of only this phone. */
+    var chatRouter: Boolean get() = bool("chatRouter", true); set(v) = setB("chatRouter", v)
+
     var customModels: String
         get() = sp.getString("custom", "[]")!!
         set(v) = sp.edit().putString("custom", v).apply()
 
     companion object {
+        /** The public port: the router, in front of everything. */
         const val PORT = 8080
+        /** llama-server, reachable only from this phone, behind the router. */
+        const val LLAMA_PORT = 8081
         fun newKey(): String {
             val b = ByteArray(24); SecureRandom().nextBytes(b)
             return "sk-tc-" + b.joinToString("") { "%02x".format(it) }

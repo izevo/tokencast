@@ -111,6 +111,8 @@ class ServerService : Service() {
         alive = true
         if (serviceSince == 0L) serviceSince = System.currentTimeMillis()
         acquireLocks()
+        runCatching { RouterServer.start(this, prefs.lan) }.onFailure { lastProblem = "Router could not start: ${it.message}"; addLog("tokencast: $lastProblem") }
+        Thread({ Router.refresh(this) }, "tc-catalog").start()
         Bridge.start(prefs)
         if (supervisor?.isAlive != true) {
             restartNow = false
@@ -130,12 +132,14 @@ class ServerService : Service() {
     override fun onDestroy() {
         if (prefs.wantRunning && !stopping) { addLog("tokencast: service destroyed by system; scheduling revive"); scheduleRevive(5_000) }
         killProc(); releaseLocks(); alive = false
+        RouterServer.stop()
         super.onDestroy()
     }
 
     private fun shutdown() {
         stopping = true
         Bridge.stop()
+        RouterServer.stop()
         supervisor?.interrupt(); supervisor = null
         killProc(); releaseLocks()
         alive = false; running = false; ready = false; busy = false; pid = -1
@@ -208,8 +212,8 @@ class ServerService : Service() {
             bin.path,
             "-m", Models.file(this, model).path,
             "-a", model.id,
-            "--host", if (prefs.lan) "0.0.0.0" else "127.0.0.1",
-            "--port", Prefs.PORT.toString(),
+            "--host", "127.0.0.1", // the router on :8080 is the public door
+            "--port", Prefs.LLAMA_PORT.toString(),
             "--api-key", prefs.apiKey,
             "-t", prefs.threads.toString(),
             "-tb", prefs.batchThreads.toString(),
@@ -301,7 +305,7 @@ class ServerService : Service() {
     }
 
     private fun health(): Boolean = runCatching {
-        val c = URL("http://127.0.0.1:${Prefs.PORT}/health").openConnection() as HttpURLConnection
+        val c = URL("http://127.0.0.1:${Prefs.LLAMA_PORT}/health").openConnection() as HttpURLConnection
         c.connectTimeout = 1000; c.readTimeout = 8000
         val code = c.responseCode; c.disconnect(); code == 200
     }.getOrDefault(false)

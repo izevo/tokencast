@@ -182,7 +182,7 @@ object Models {
             .setDestinationInExternalFilesDir(ctx, "models", "${m.id}.gguf.dl")
             .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
             .setAllowedOverMetered(true).setAllowedOverRoaming(false)
-            .addRequestHeader("User-Agent", "tokencast-android/0.5")
+            .addRequestHeader("User-Agent", "tokencast-android/0.6")
         ids(ctx).edit().putLong(m.id, dm(ctx).enqueue(req)).apply()
     }
 

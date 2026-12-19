@@ -45,7 +45,7 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
     }
     private val emptyOrb = OrbView(act).apply { radiusFrac = 0.26f }
     private val emptyBox = u.vbox().apply { gravity = Gravity.CENTER; setPadding(0, u.dp(80), 0, 0) }
-    private val empty = u.text("Runs on this phone. Nothing you type leaves it.", 15f, Ui.SUB).apply {
+    private val empty = u.text(if (prefs.chatRouter && Router.active(act).isNotEmpty()) "Uses the router: free cloud models first, this phone when they run out." else "Runs on this phone. Nothing you type leaves it.", 15f, Ui.SUB).apply {
         gravity = Gravity.CENTER; setPadding(u.dp(24), u.dp(4), u.dp(24), 0)
     }
     private val offline = u.text("Turn the server on in the Server tab to chat.", 13f, Ui.ORANGE).apply {
@@ -153,7 +153,7 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
 
     private fun stream(out: TextView) {
         val sb = StringBuilder()
-        var tokens = 0; var tps = 0.0; var err: String? = null
+        var tokens = 0; var tps = 0.0; var err: String? = null; var provider = ""
         val t0 = System.currentTimeMillis(); var tFirst = 0L
         try {
             val msgs = JSONArray()
@@ -163,7 +163,8 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
                 "For greetings or small talk, answer in one short sentence. Only write code when the user asks for code. " +
                 "Never invent files, errors or tasks the user did not mention."))
             history.takeLast(8).forEach { (r, c) -> msgs.put(JSONObject().put("role", r).put("content", c)) }
-            val body = JSONObject().put("model", prefs.modelId).put("messages", msgs).put("stream", true)
+            val viaRouter = prefs.chatRouter && Router.active(act).isNotEmpty()
+            val body = JSONObject().put("model", if (viaRouter) Router.AUTO else prefs.modelId).put("messages", msgs).put("stream", true)
                 .put("temperature", 0.6).put("top_p", 0.9).put("max_tokens", 1024)
                 .put("chat_template_kwargs", JSONObject().put("enable_thinking", false))
             val c = URL("http://127.0.0.1:${Prefs.PORT}/v1/chat/completions").openConnection() as HttpURLConnection
@@ -172,7 +173,8 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
             c.setRequestProperty("Content-Type", "application/json")
             c.setRequestProperty("Authorization", "Bearer ${prefs.apiKey}")
             c.outputStream.use { it.write(body.toString().toByteArray()) }
-            if (c.responseCode != 200) throw RuntimeException("Server answered ${c.responseCode}")
+            if (c.responseCode != 200) throw RuntimeException(runCatching { JSONObject(c.errorStream.bufferedReader().readText()).getJSONObject("error").getString("message") }.getOrNull() ?: "Server answered ${c.responseCode}")
+            provider = c.getHeaderField("X-TokenCast-Provider")?.takeIf { it != "this phone" } ?: ""
             var last = 0L
             c.inputStream.bufferedReader().forEachLine { line ->
                 if (!line.startsWith("data: ") || line.contains("[DONE]")) return@forEachLine
@@ -198,7 +200,7 @@ class ChatView(private val act: Activity, private val u: Ui, private val prefs: 
         ui.post {
             out.text = md(text)
             if (sb.isEmpty()) out.setTextColor(Ui.SUB)
-            if (tps > 0) meta("%.0f tok/s, %.1f s".format(tps, secs))
+            if (provider.isNotEmpty() && sb.isNotEmpty()) meta("$provider, %.1f s".format(secs)) else if (tps > 0) meta("%.0f tok/s, %.1f s".format(tps, secs))
             busy = false; send.setImageResource(R.drawable.ic_send); refreshSend()
             scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
         }

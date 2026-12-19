@@ -79,16 +79,16 @@
   <text x="80" y="226" font-size="66" font-weight="700" letter-spacing="-2" fill="#F5F5F7">Your old phone</text>
   <text x="80" y="300" font-size="66" font-weight="700" letter-spacing="-2" fill="#F5F5F7">is now an AI server.</text>
   <text x="80" y="356" font-size="23" fill="#AEAEB2">An OpenAI-compatible LLM API for every computer</text>
-  <text x="80" y="388" font-size="23" fill="#AEAEB2">on your Wi-Fi, running entirely on the phone.</text>
+  <text x="80" y="388" font-size="23" fill="#AEAEB2">on your Wi-Fi: its own model, plus 7 free cloud AI tiers.</text>
 
   <line x1="80" y1="486" x2="1200" y2="486" stroke="#2C2C2E"/>
   <g>
     <text x="80"  y="552" font-size="46" font-weight="300" fill="#F5F5F7">30 tok/s</text>
     <text x="80"  y="584" font-size="17" fill="#8E8E93">on a 2022 mid-range phone</text>
     <text x="400" y="552" font-size="46" font-weight="300" fill="#F5F5F7">$0</text>
-    <text x="400" y="584" font-size="17" fill="#8E8E93">per token, forever</text>
-    <text x="680" y="552" font-size="46" font-weight="300" fill="#F5F5F7">0 prompts</text>
-    <text x="680" y="584" font-size="17" fill="#8E8E93">sent to anyone's cloud</text>
+    <text x="400" y="584" font-size="17" fill="#8E8E93">per token, no bill</text>
+    <text x="680" y="552" font-size="46" font-weight="300" fill="#F5F5F7">2.7M</text>
+    <text x="680" y="584" font-size="17" fill="#8E8E93">free cloud tokens a day</text>
     <text x="960" y="552" font-size="46" font-weight="300" fill="#F5F5F7">24/7</text>
     <text x="960" y="584" font-size="17" fill="#8E8E93">restarts itself, survives reboots</text>
   </g>

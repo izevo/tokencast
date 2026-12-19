@@ -28,23 +28,22 @@ object Pairing {
     }
 
     /** Blocking: call off the main thread. */
-    fun pair(o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int): Result {
+    fun pair(o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int, router: Boolean = false): Result {
         // Same Wi-Fi first; if the router keeps devices apart, go through the computer's internet address.
-        return try { pairAt(o.url, 3000, o, baseUrl, apiKey, model, context) }
-        catch (e: java.io.IOException) { pairAt(o.remote ?: throw e, 15000, o, baseUrl, apiKey, model, context) }
+        return try { pairAt(o.url, 3000, o, baseUrl, apiKey, model, context, router) }
+        catch (e: java.io.IOException) { pairAt(o.remote ?: throw e, 15000, o, baseUrl, apiKey, model, context, router) }
     }
 
-    private fun pairAt(url: String, connect: Int, o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int): Result {
+    private fun pairAt(url: String, connect: Int, o: Offer, baseUrl: String, apiKey: String, model: Model?, context: Int, router: Boolean): Result {
+        // With free cloud providers added, CastCode gets the router: big cloud models first, this phone as backup.
+        val m = if (router) JSONObject().put("id", Router.AUTO).put("name", "TokenCast router").put("context", 65536).put("output", 8192).put("router", true)
+                else JSONObject().put("id", model?.id ?: "model").put("name", model?.name ?: "Phone model").put("context", context).put("output", minOf(4096, context / 4))
         val body = JSONObject()
             .put("token", o.token)
             .put("baseURL", baseUrl)
             .put("apiKey", apiKey)
             .put("device", "${Build.MANUFACTURER} ${Build.MODEL}".trim())
-            .put("model", JSONObject()
-                .put("id", model?.id ?: "model")
-                .put("name", model?.name ?: "Phone model")
-                .put("context", context)
-                .put("output", minOf(4096, context / 4)))
+            .put("model", m)
         val c = URL("$url/pair").openConnection() as HttpURLConnection
         try {
             c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = connect; c.readTimeout = 40000

@@ -27,7 +27,7 @@ import java.util.concurrent.Executors
 
 private const val INSTALL = "curl -fsSL https://github.com/izevo/castcode/releases/latest/download/install.sh | sh"
 
-/** Four tabs: Server (status + connect), Chat, Models, Settings. Plain Views, built in code. */
+/** Five tabs: Server (status + connect), Router, Chat, Models, Settings. Plain Views, built in code. */
 class MainActivity : Activity() {
 
     private lateinit var u: Ui
@@ -76,6 +76,8 @@ class MainActivity : Activity() {
     private lateinit var logText: TextView
 
     private lateinit var chat: ChatView
+    private lateinit var router: RouterView
+    private lateinit var routerLine: TextView
     private var lastN = -1L
     private var lastT = 0L
     private var liveTps = 0.0
@@ -136,7 +138,8 @@ class MainActivity : Activity() {
 
         val content = FrameLayout(this)
         chat = ChatView(this, u, prefs)
-        pages += scroll(serverPage(), "TokenCast"); pages += chat.view; bigTitles += null
+        router = RouterView(this, u, prefs, ::baseUrl, ::copy) { showTab(it) }
+        pages += scroll(serverPage(), "TokenCast"); pages += scroll(router.page(page()), "Router"); pages += chat.view; bigTitles += null
         pages += scroll(modelsPage(), "Models"); pages += scroll(settingsPage(), "Settings")
         pages.forEach { content.addView(it, FrameLayout.LayoutParams(-1, -1)) }
         root.addView(content, LinearLayout.LayoutParams(-1, 0, 1f))
@@ -150,8 +153,8 @@ class MainActivity : Activity() {
         barWrap.addView(pill, FrameLayout.LayoutParams(0, -1))
         val bar = LinearLayout(this)
         barWrap.addView(bar, FrameLayout.LayoutParams(-1, u.dp(56)))
-        val icons = listOf(R.drawable.tab_server, R.drawable.tab_chat, R.drawable.tab_models, R.drawable.tab_settings)
-        listOf("Server", "Chat", "Models", "Settings").forEachIndexed { i, name ->
+        val icons = listOf(R.drawable.tab_server, R.drawable.tab_router, R.drawable.tab_chat, R.drawable.tab_models, R.drawable.tab_settings)
+        listOf("Server", "Router", "Chat", "Models", "Settings").forEachIndexed { i, name ->
             val cell = u.vbox().apply { gravity = Gravity.CENTER }
             val ic = android.widget.ImageView(this).apply { setImageResource(icons[i]) }
             val t = u.text(name, 10.5f, Ui.SUB).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(2), 0, 0) }
@@ -172,7 +175,7 @@ class MainActivity : Activity() {
         frame.addView(scrim, FrameLayout.LayoutParams(-1, u.dp(140), Gravity.BOTTOM))
         frame.addView(barWrap, FrameLayout.LayoutParams(-1, u.dp(64), Gravity.BOTTOM).apply { setMargins(u.dp(18), 0, u.dp(18), u.dp(14)) })
         bar.viewTreeObserver.addOnGlobalLayoutListener {
-            val cw = bar.width / 4
+            val cw = bar.width / 5
             if (cw > 0 && pill.layoutParams.width != cw) { pill.layoutParams = (pill.layoutParams as FrameLayout.LayoutParams).apply { width = cw }; pillSpring.snap(tab * cw.toFloat()) }
         }
         glow = EdgeGlow(this)
@@ -183,7 +186,7 @@ class MainActivity : Activity() {
             val r = android.graphics.Rect(); root.getWindowVisibleDisplayFrame(r)
             val keyboard = root.rootView.height - r.bottom > root.rootView.height / 4
             val want = if (keyboard) View.GONE else View.VISIBLE
-            if (barWrap.visibility != want) { barWrap.visibility = want; scrim.visibility = if (keyboard || tab == 1) View.GONE else View.VISIBLE }
+            if (barWrap.visibility != want) { barWrap.visibility = want; scrim.visibility = if (keyboard || tab == 2) View.GONE else View.VISIBLE }
         }
         showTab(0)
         (pages[0] as ScrollView).getChildAt(0).let { col -> (col as LinearLayout).let { for (i in 0 until it.childCount) Motion.reveal(it.getChildAt(i), 60L + i * 30L) } }
@@ -222,12 +225,13 @@ class MainActivity : Activity() {
         tabButtons.forEachIndexed { j, t -> t.setTextColor(if (j == tab) Color.WHITE else Ui.SUB) }
         if (::pill.isInitialized && pill.layoutParams.width > 0) pillSpring.to(tab * pill.layoutParams.width.toFloat())
         tabIcons.forEachIndexed { j, ic -> ic.setColorFilter(if (j == tab) Color.WHITE else Ui.SUB) }
-        navTitle.text = listOf("TokenCast", "Chat", "Models", "Settings")[tab]
-        if (tab == 1) { navTitle.alpha = 1f; navLine.alpha = 1f } else applyScroll((pages[tab] as ScrollView).scrollY)
-        newChat.visibility = if (tab == 1) View.VISIBLE else View.GONE
-        if (::scrim.isInitialized) scrim.visibility = if (tab == 1) View.GONE else View.VISIBLE
-        statusText.visibility = if (tab == 2 || tab == 3) View.VISIBLE else View.GONE
-        if (tab == 1) chat.onShown()
+        navTitle.text = listOf("TokenCast", "Router", "Chat", "Models", "Settings")[tab]
+        if (tab == 2) { navTitle.alpha = 1f; navLine.alpha = 1f } else applyScroll((pages[tab] as ScrollView).scrollY)
+        newChat.visibility = if (tab == 2) View.VISIBLE else View.GONE
+        if (::scrim.isInitialized) scrim.visibility = if (tab == 2) View.GONE else View.VISIBLE
+        statusText.visibility = if (tab == 1 || tab == 3 || tab == 4) View.VISIBLE else View.GONE
+        if (tab == 2) chat.onShown()
+        if (tab == 1 && ::router.isInitialized) router.refresh()
     }
 
     // ---------- Server ----------
@@ -242,6 +246,8 @@ class MainActivity : Activity() {
         col.addView(heroCaption, LinearLayout.LayoutParams(-1, -2))
         modelLine = u.text("", 13f, Color.parseColor("#AEAEB2")).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(10), 0, 0) }
         col.addView(modelLine, LinearLayout.LayoutParams(-1, -2))
+        routerLine = u.text("", 13f, Ui.BLUE).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(4), 0, 0); setOnClickListener { showTab(1) } }
+        col.addView(routerLine, LinearLayout.LayoutParams(-1, -2))
         problemLine = u.text("", 13f, Ui.ORANGE).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(4), 0, 0) }
         col.addView(problemLine, LinearLayout.LayoutParams(-1, -2))
         powerBtn = u.pill("Turn on", Ui.BLUE, 17f) { Motion.confirm(powerBtn); togglePower() }
@@ -342,7 +348,7 @@ class MainActivity : Activity() {
             setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://aerless.ai"))) } catch (_: Exception) {} }
         }
         col.addView(by, LinearLayout.LayoutParams(-1, -2))
-        col.addView(u.text("TokenCast 0.5, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
+        col.addView(u.text("TokenCast 0.6, open source, built on llama.cpp", 12f, Ui.SUB).apply { gravity = Gravity.CENTER }, LinearLayout.LayoutParams(-1, -2))
         return col
     }
 
@@ -367,7 +373,7 @@ class MainActivity : Activity() {
         if (prefs.wantRunning) { ServerService.stop(this); toast("Server off") }
         else {
             val m = Models.byId(this, prefs.modelId)
-            if (m == null || !Models.isReady(this, m)) { toast("Download a model first"); showTab(2); return }
+            if ((m == null || !Models.isReady(this, m)) && Router.keyed(this).isEmpty()) { toast("Download a model or add a free provider in Router first"); showTab(3); return }
             ServerService.start(this)
         }
         ui.removeCallbacks(tickR); ui.postDelayed(tickR, 250)
@@ -471,7 +477,7 @@ class MainActivity : Activity() {
 
     private fun pairWith(o: Pairing.Offer) {
         val ctxPer = prefs.ctx / prefs.parallel.coerceAtLeast(1)
-        if (ctxPer >= 16384) return sendPairing(o)
+        if (ctxPer >= 16384 || Router.active(this).isNotEmpty()) return sendPairing(o)
         AlertDialog.Builder(this).setTitle("Give CastCode more room?")
             .setMessage("A coding agent reads a lot of text at once. Each request has ${ctxPer / 1024}K tokens of context now; CastCode works best with 16K or more. Switch to one request at a time with 16K context?")
             .setPositiveButton("Switch") { _, _ -> prefs.ctx = 16384; prefs.parallel = 1; refreshSettings(); applyNow(); sendPairing(o) }
@@ -485,7 +491,8 @@ class MainActivity : Activity() {
         val m = Models.byId(this, prefs.modelId); val url = baseUrl(); val key = prefs.apiKey
         val ctxPer = prefs.ctx / prefs.parallel.coerceAtLeast(1)
         io.execute {
-            val r = runCatching { Pairing.pair(o, url, key, m, ctxPer) }
+            val viaRouter = Router.active(this).isNotEmpty()
+            val r = runCatching { Pairing.pair(o, url, key, m, ctxPer, viaRouter) }
             ui.post {
                 r.onSuccess {
                     prefs.castName = it.name; prefs.castWeb = it.web; prefs.castConnect = it.connect
@@ -588,7 +595,7 @@ class MainActivity : Activity() {
         } else { lastN = -1; liveTps = 0.0 }
         val mode = when {
             !prefs.wantRunning -> OrbView.Mode.OFF
-            sv.status.startsWith("Download") -> OrbView.Mode.PROBLEM
+            sv.status.startsWith("Download") -> if (Router.active(this).isNotEmpty()) OrbView.Mode.READY else OrbView.Mode.PROBLEM
             !sv.ready -> OrbView.Mode.LOADING
             generating -> OrbView.Mode.WRITING  // reading the prompt until the first tokens arrive
             else -> OrbView.Mode.READY
@@ -621,6 +628,14 @@ class MainActivity : Activity() {
             statusText.setCompoundDrawablesRelativeWithIntrinsicBounds(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor); setSize(u.dp(6), u.dp(6)) }, null, null, null)
         }
         modelLine.text = (model?.name ?: "No model chosen") + if (sv.ready && prefs.lan) " on ${Device.wifiIp() ?: "this phone"}" else ""
+        val ra = Router.active(this)
+        routerLine.text = when {
+            Router.keyed(this).isEmpty() -> "Router: add free cloud keys"
+            ra.isEmpty() -> "Router: cloud is paused, answering on this phone"
+            else -> "Router: ${ra.size} ${if (ra.size == 1) "provider" else "providers"}, ${RouterView.compact(Router.freeLeftToday(this))} free tokens left today"
+        }
+        routerLine.setTextColor(if (ra.isEmpty() && Router.keyed(this).isNotEmpty()) Ui.ORANGE else Ui.BLUE)
+        if (tab == 1) router.refresh()
         problemLine.text = sv.lastProblem
         problemLine.visibility = if (sv.lastProblem.isEmpty()) View.GONE else View.VISIBLE
         powerBtn.text = if (prefs.wantRunning) "Turn off" else "Turn on"
@@ -652,7 +667,7 @@ class MainActivity : Activity() {
         refreshSettings()
         refreshChecks(s.batt)
         refreshModels()
-        if (tab == 3) logText.text = ServerService.logText().lines().takeLast(12).joinToString("\n").ifEmpty { "Nothing yet. Turn the server on to see its output here." }
+        if (tab == 4) logText.text = ServerService.logText().lines().takeLast(12).joinToString("\n").ifEmpty { "Nothing yet. Turn the server on to see its output here." }
         chat.onTick(sv.ready)
     }
 
@@ -803,7 +818,7 @@ class MainActivity : Activity() {
                 val body = org.json.JSONObject().put("messages", org.json.JSONArray().put(org.json.JSONObject().put("role", "user").put("content", text)))
                     .put("max_tokens", 128).put("temperature", 0.7).put("ignore_eos", true).put("stream", false)
                     .put("chat_template_kwargs", org.json.JSONObject().put("enable_thinking", false))
-                val c = java.net.URL("http://127.0.0.1:${Prefs.PORT}/v1/chat/completions").openConnection() as java.net.HttpURLConnection
+                val c = java.net.URL("http://127.0.0.1:${Prefs.LLAMA_PORT}/v1/chat/completions").openConnection() as java.net.HttpURLConnection
                 c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5000; c.readTimeout = 300_000
                 c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer ${prefs.apiKey}")
                 c.outputStream.use { it.write(body.toString().toByteArray()) }
