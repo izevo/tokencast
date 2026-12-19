@@ -84,7 +84,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        u = Ui(this); prefs = Prefs(this)
+        u = Ui(this); prefs = Prefs(this); prefs.tuneForThisPhone()
         window.statusBarColor = Color.TRANSPARENT; window.navigationBarColor = Color.TRANSPARENT
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
         if (Build.VERSION.SDK_INT >= 33 && !Device.notificationsOn(this))
@@ -232,6 +232,8 @@ class MainActivity : Activity() {
         statusText.visibility = if (tab == 1 || tab == 3 || tab == 4) View.VISIBLE else View.GONE
         if (tab == 2) chat.onShown()
         if (tab == 1 && ::router.isInitialized) router.refresh()
+        if (tab == 3) { modelsSig = ""; refreshModels() }
+        if (tab == 4) refreshSettings()
     }
 
     // ---------- Server ----------
@@ -388,8 +390,8 @@ class MainActivity : Activity() {
         val big = Device.bigCoreCount().coerceAtLeast(1)
         when (name) {
             "Cool" -> { prefs.threads = minOf(2, big); prefs.batchThreads = 2; prefs.ctx = 4096; prefs.parallel = 1; prefs.kvQ8 = true; prefs.pinBigCores = true }
-            "Balanced" -> { prefs.threads = minOf(2, big); prefs.batchThreads = 4; prefs.ctx = 8192; prefs.parallel = 2; prefs.kvQ8 = false; prefs.pinBigCores = true }
-            "Max" -> { prefs.threads = minOf(2, big); prefs.batchThreads = Device.cpuCount(); prefs.ctx = 16384; prefs.parallel = 4; prefs.kvQ8 = true; prefs.pinBigCores = true }
+            "Balanced" -> { prefs.threads = big; prefs.batchThreads = maxOf(4, big); prefs.ctx = 8192; prefs.parallel = 2; prefs.kvQ8 = false; prefs.pinBigCores = true }
+            "Max" -> { prefs.threads = big; prefs.batchThreads = maxOf(4, big); prefs.ctx = 16384; prefs.parallel = 4; prefs.kvQ8 = true; prefs.pinBigCores = true }
         }
         switches["kvq8"]?.isChecked = prefs.kvQ8; switches["pin"]?.isChecked = prefs.pinBigCores
         refreshSettings()
@@ -397,11 +399,11 @@ class MainActivity : Activity() {
     }
 
     private fun currentPreset(): String? {
-        val big = minOf(2, Device.bigCoreCount().coerceAtLeast(1))
+        val big = Device.bigCoreCount().coerceAtLeast(1)
         return when {
-            prefs.threads == big && prefs.batchThreads == 2 && prefs.ctx == 4096 && prefs.parallel == 1 && prefs.kvQ8 -> "Cool"
-            prefs.threads == big && prefs.batchThreads == 4 && prefs.ctx == 8192 && prefs.parallel == 2 && !prefs.kvQ8 -> "Balanced"
-            prefs.threads == big && prefs.batchThreads == Device.cpuCount() && prefs.ctx == 16384 && prefs.parallel == 4 && prefs.kvQ8 -> "Max"
+            prefs.threads == minOf(2, big) && prefs.batchThreads == 2 && prefs.ctx == 4096 && prefs.parallel == 1 && prefs.kvQ8 -> "Cool"
+            prefs.threads == big && prefs.batchThreads == maxOf(4, big) && prefs.ctx == 8192 && prefs.parallel == 2 && !prefs.kvQ8 -> "Balanced"
+            prefs.threads == big && prefs.batchThreads == maxOf(4, big) && prefs.ctx == 16384 && prefs.parallel == 4 && prefs.kvQ8 -> "Max"
             else -> null
         }
     }
@@ -611,34 +613,34 @@ class MainActivity : Activity() {
             OrbView.Mode.PROBLEM -> "No model"
             OrbView.Mode.OFF -> "Off"
         }
-        heroCaption.text = when (mode) {
+        heroCaption.put(when (mode) {
             OrbView.Mode.WRITING -> if (liveTps > 0) "tok/s" else "the prompt"
             OrbView.Mode.READY -> "up " + ServerService.fmtDuration(now - sv.serviceSince)
             OrbView.Mode.LOADING -> "loading the model"
             OrbView.Mode.PROBLEM -> "download one in Models"
             OrbView.Mode.OFF -> "asleep"
-        }
-        statusText.text = when (mode) {
+        })
+        statusText.put(when (mode) {
             OrbView.Mode.WRITING -> if (liveTps > 0) "Writing" else "Reading"; OrbView.Mode.READY -> "Serving"
             OrbView.Mode.LOADING -> "Starting"; OrbView.Mode.PROBLEM -> "Needs a model"; OrbView.Mode.OFF -> "Off"
-        }
+        })
         val dotColor = when (mode) { OrbView.Mode.READY, OrbView.Mode.WRITING -> Ui.GREEN; OrbView.Mode.LOADING -> Ui.ORANGE; OrbView.Mode.PROBLEM -> Ui.RED; else -> Ui.SUB }
         if (statusText.tag != dotColor) {
             statusText.tag = dotColor
             statusText.setCompoundDrawablesRelativeWithIntrinsicBounds(GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(dotColor); setSize(u.dp(6), u.dp(6)) }, null, null, null)
         }
-        modelLine.text = (model?.name ?: "No model chosen") + if (sv.ready && prefs.lan) " on ${Device.wifiIp() ?: "this phone"}" else ""
+        if (tab == 0) modelLine.put((model?.name ?: "No model chosen") + if (sv.ready && prefs.lan) " on ${Device.wifiIp() ?: "this phone"}" else "")
         val ra = Router.active(this)
-        routerLine.text = when {
+        if (tab == 0) routerLine.put(when {
             Router.keyed(this).isEmpty() -> "Router: add free cloud keys"
             ra.isEmpty() -> "Router: cloud is paused, answering on this phone"
             else -> "Router: ${ra.size} ${if (ra.size == 1) "provider" else "providers"}, ${RouterView.compact(Router.freeLeftToday(this))} free tokens left today"
-        }
+        })
         routerLine.setTextColor(if (ra.isEmpty() && Router.keyed(this).isNotEmpty()) Ui.ORANGE else Ui.BLUE)
         if (tab == 1) router.refresh()
-        problemLine.text = sv.lastProblem
+        problemLine.put(sv.lastProblem)
         problemLine.visibility = if (sv.lastProblem.isEmpty()) View.GONE else View.VISIBLE
-        powerBtn.text = if (prefs.wantRunning) "Turn off" else "Turn on"
+        powerBtn.put(if (prefs.wantRunning) "Turn off" else "Turn on")
         val fill = if (prefs.wantRunning) Ui.FILL2 else Ui.BLUE
         if (powerFill != fill) {
             val from = powerFill; powerFill = fill
@@ -648,6 +650,7 @@ class MainActivity : Activity() {
             }
         }
 
+        if (tab == 0) {
         tiles["ram"]?.text = s.rss?.let { if (it >= 1000) "%.1f GB".format(it / 1024.0) else "$it MB" } ?: "–"
         tiles["free"]?.text = s.mem?.let { "%.1f GB".format(it.first / 1024.0) } ?: "–"
         tiles["heat"]?.text = s.temp?.let { "%.0f°C".format(it) } ?: "–"
@@ -655,19 +658,19 @@ class MainActivity : Activity() {
         tiles["batt"]?.text = s.batt?.let { "${it.level}%" } ?: "–"
         tiles.values.forEach { (it.tag as View).visibility = if (it.text == "–") View.GONE else View.VISIBLE }
 
-        urlText.text = baseUrl()
-        keyText.text = prefs.apiKey.take(14) + "…"
+        urlText.put(baseUrl())
+        keyText.put(prefs.apiKey.take(14) + "…")
         val serving = prefs.servingMs + if (sv.running) System.currentTimeMillis() - sv.startedAt else 0
         val r = prefs.totalRestarts
-        totalsLine.text = "Since install: ${compact(prefs.totalRequests)}\u00A0requests, ${compact(prefs.totalTokensOut)}\u00A0tokens written, " +
+        totalsLine.put("Since install: ${compact(prefs.totalRequests)}\u00A0requests, ${compact(prefs.totalTokensOut)}\u00A0tokens written, " +
             (if (serving < 60_000) "under a minute" else ServerService.fmtDuration(serving)) + " serving" +
-            (if (r > 0) ", $r\u00A0automatic ${if (r == 1L) "restart" else "restarts"}." else ".")
+            (if (r > 0) ", $r\u00A0automatic ${if (r == 1L) "restart" else "restarts"}." else "."))
         renderRecent()
+        }
 
-        refreshSettings()
-        refreshChecks(s.batt)
-        refreshModels()
-        if (tab == 4) logText.text = ServerService.logText().lines().takeLast(12).joinToString("\n").ifEmpty { "Nothing yet. Turn the server on to see its output here." }
+        if (tab == 4) { refreshSettings(); refreshChecks(s.batt) }
+        if (tab == 3) refreshModels()
+        if (tab == 4) logText.put(ServerService.logText().lines().takeLast(12).joinToString("\n").ifEmpty { "Nothing yet. Turn the server on to see its output here." })
         chat.onTick(sv.ready)
     }
 
@@ -850,3 +853,6 @@ class MainActivity : Activity() {
             .setNegativeButton("Cancel", null).show()
     }
 }
+
+/** Sets text only when it changed: a TextView relayouts on every setText, and a relayout every second shows up as a hitch in the orb. */
+private fun TextView.put(v: CharSequence) { if (text.toString() != v.toString()) text = v }

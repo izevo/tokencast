@@ -22,11 +22,15 @@ object Device {
     private fun maxFreq(cpu: Int) = read("/sys/devices/system/cpu/cpu$cpu/cpufreq/cpuinfo_max_freq")?.toLongOrNull()
 
     /** Hex mask of the cores with the highest max clock (cpu6+7 = "C0" on a Dimensity 920). */
+    /** The performance cores: every core with at least 60% of the strongest core's capacity. A Snapdragon 888 gets its
+     *  X1 and three A78s (cpu4-7), a Dimensity 920 its two A78s; the small A55s are left out, they slow llama.cpp down. */
     fun bigCoreMask(): String {
-        val freqs = (0 until cpuCount).map { it to (maxFreq(it) ?: 0L) }
+        val caps = (0 until cpuCount).map { it to (read("/sys/devices/system/cpu/cpu$it/cpu_capacity")?.toLongOrNull() ?: 0L) }
+        val freqs = if (caps.any { it.second > 0 }) caps else (0 until cpuCount).map { it to (maxFreq(it) ?: 0L) }
         val top = freqs.maxOf { it.second }
         if (top == 0L) return ""
-        val big = freqs.filter { it.second == top }.map { it.first }
+        val cut = if (freqs === caps) top * 0.6 else top * 0.82
+        val big = freqs.filter { it.second >= cut }.map { it.first }
         if (big.size == cpuCount) return "" // all cores equal (emulator): nothing to pin
         val mask = big.fold(0L) { acc, c -> acc or (1L shl c) }
         return java.lang.Long.toHexString(mask).uppercase()

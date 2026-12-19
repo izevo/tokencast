@@ -137,6 +137,14 @@ half4 main(float2 fc) {
     float d = length(uv);
     float breathe = 1.0 + 0.025 * sin(wall * 1.6) * (1.0 - energy);
     d /= breathe;
+    // Most of the view is empty corners: skip them before any of the expensive maths.
+    float wr = 1.05 + wave * 1.6;
+    // The glow falls off as exp(-k * distance); stop where it is below 1/255, so no edge ever shows.
+    float k = 5.0 - 2.0 * energy;
+    float cut = 1.0 + log(max((0.16 + 0.40 * energy) * bright * 255.0, 1.0)) / k;
+    if (d > max(cut, 1.5) && (wave >= 1.2 || d > wr + 0.35)) return half4(0.0);
+    float3 orb = float3(0.0);
+    if (d < 1.0) {
 
     // liquid interior: domain-warped colour blobs orbiting on different paths
     float2 w = uv;
@@ -162,11 +170,12 @@ half4 main(float2 fc) {
     col = clamp(mix(float3(lum), col, max(1.2, 0.35 / max(sat, 0.08))), 0.0, 1.0);
 
     // light inside a soft sphere: gentle edge falloff, faint drifting sheen, no hard outline
-    float inside = smoothstep(1.0, 0.94, d);
     float edge = smoothstep(0.55, 1.0, d);
     float2 hl = uv - 0.35 * float2(-0.9 + 0.2 * sin(t * 0.4), -1.0 + 0.2 * cos(t * 0.3));
     float spec = exp(-dot(hl, hl) * 6.0) * 0.14;
-    float3 orb = (col * (0.92 + 0.25 * edge) + spec) * bright;
+    orb = (col * (0.92 + 0.25 * edge) + spec) * bright;
+    }
+    float inside = smoothstep(1.0, 0.94, d);
 
     // corona: a soft halo that opens away from the orb as it wakes and brightens with load
     float outside = max(d - 1.0, 0.0);
@@ -177,7 +186,6 @@ half4 main(float2 fc) {
     float corona = exp(-pow((d - 1.06) * 5.5, 2.0)) * smoothstep(0.93, 1.0, d) * (0.12 + 0.30 * energy) * bright * (0.7 + 0.3 * sin(ang + t * 1.3));
 
     // ripple: one soft wave that rolls outward when the state changes
-    float wr = 1.05 + wave * 1.6;
     float rip = (wave < 1.2) ? exp(-pow((d - wr) * 9.0, 2.0)) * (1.0 - wave / 1.2) * 0.45 : 0.0;
 
     // everything outside the orb fades to zero before the view edge, so the glow is never boxed in

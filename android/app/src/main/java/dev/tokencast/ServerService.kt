@@ -93,7 +93,7 @@ class ServerService : Service() {
     override fun onCreate() {
         appCtx = applicationContext
         super.onCreate()
-        prefs = Prefs(this)
+        prefs = Prefs(this); prefs.tuneForThisPhone()
         if (Build.VERSION.SDK_INT >= 26)
             (getSystemService(NOTIFICATION_SERVICE) as NotificationManager)
                 .createNotificationChannel(NotificationChannel(CHANNEL, "Server", NotificationManager.IMPORTANCE_LOW))

@@ -24,10 +24,18 @@ class Prefs(ctx: Context) {
 
     var lan: Boolean get() = bool("lan", true); set(v) = setB("lan", v)
 
-    /** Threads that write the answer (decode). Memory-bound: the two big cores are fastest. */
-    var threads: Int get() = int("threads", 2); set(v) = setI("threads", v)
-    /** Threads that read the prompt (prefill). Compute-bound: more cores help. */
-    var batchThreads: Int get() = int("bthreads", 4); set(v) = setI("bthreads", v)
+    /** Threads that write the answer (decode): one per performance core. Measured on a Snapdragon 888 (4 fast cores):
+     *  2 threads 30 tok/s, 4 threads 43 tok/s, 5 threads 28 tok/s. */
+    var threads: Int get() = int("threads", Device.bigCoreCount()); set(v) = setI("threads", v)
+    /** Threads that read the prompt (prefill): the performance cores, at least 4. */
+    var batchThreads: Int get() = int("bthreads", maxOf(4, Device.bigCoreCount())); set(v) = setI("bthreads", v)
+    /** Settings from before 0.6.1 used 2 writing threads on every phone; bump once on phones with more fast cores. */
+    fun tuneForThisPhone() {
+        if (bool("tuned061", false)) return
+        val big = Device.bigCoreCount()
+        if (big > 2 && threads == 2) { threads = big; batchThreads = maxOf(4, big) }
+        setB("tuned061", true)
+    }
     var ctx: Int get() = int("ctx", 8192); set(v) = setI("ctx", v)
     /** Requests served at the same time. They share one context window (--kv-unified). */
     var parallel: Int get() = int("parallel", 2); set(v) = setI("parallel", v)
