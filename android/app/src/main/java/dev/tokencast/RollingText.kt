@@ -12,12 +12,12 @@ import android.view.animation.PathInterpolator
  * Text whose changed characters roll vertically, like iOS 17's numeric content transition:
  * digits going up roll up, going down roll down; unchanged characters stay still.
  */
-class RollingText(ctx: Context, sizeSp: Float, color: Int = Color.WHITE, weight: String = "sans-serif-medium", bold: Boolean = true, w: Int = 0, tracking: Float = 0f) : View(ctx) {
+class RollingText(ctx: Context, sizeSp: Float, color: Int = Color.WHITE, weight: String = "sans-serif-medium", bold: Boolean = true, w: Int = 0, tracking: Float = 0f, mono: Boolean = false) : View(ctx) {
 
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textSize = sizeSp * resources.displayMetrics.scaledDensity
         this.color = color
-        typeface = if (w > 0) Typeface.create(Typeface.SANS_SERIF, w, false) else Typeface.create(weight, if (bold) Typeface.BOLD else Typeface.NORMAL)
+        typeface = if (mono) Fonts.mono() else Fonts.inter(if (w > 0) w else if (bold) 600 else 400)
         fontFeatureSettings = "tnum" // tabular digits so columns don't jitter
         letterSpacing = tracking / sizeSp
     }

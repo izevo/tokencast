@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- fireworks.ai header mark. Brand mark of its owner; used to identify the provider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white"
+        android:pathData="M23.07 15.298C22.169 15.418 15.645 16.033 15.645 16.033C15.645 16.033 20.769 11.806 21.419 11.308L20.489 9.06L15.041 14.498C13.36 16.175 13.928 17.548 16.302 17.547L24 17.547L23.07 15.298ZM3.511 9.06L2.581 11.308C3.231 11.806 8.355 16.033 8.355 16.033C8.355 16.033 1.831 15.418 0.93 15.298L0 17.547L7.698 17.547C10.072 17.548 10.64 16.175 8.959 14.498L3.511 9.06ZM16.592 6.453L13.65 13.566C12.743 15.76 11.257 15.76 10.35 13.566L7.408 6.453L9.841 6.453C10.052 7.244 12 13.595 12 13.595C12 13.595 13.925 7.331 14.159 6.453L16.592 6.453Z"/>
+</vector>

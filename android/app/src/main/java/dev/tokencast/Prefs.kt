@@ -19,7 +19,7 @@ class Prefs(ctx: Context) {
         set(v) = sp.edit().putString("apiKey", v).apply()
 
     var modelId: String
-        get() = sp.getString("modelId", Models.catalog.first().id)!!
+        get() = sp.getString("modelId", Models.DEFAULT_ID)!!
         set(v) = sp.edit().putString("modelId", v).apply()
 
     var lan: Boolean get() = bool("lan", true); set(v) = setB("lan", v)
@@ -72,7 +72,29 @@ class Prefs(ctx: Context) {
     /** Last time the provider list was checked on GitHub. */
     var catalogCheckedAt: Long get() = long("catChecked"); set(v) = setL("catChecked", v)
     /** The Chat tab answers through the router (cloud first) instead of only this phone. */
+    /** Desk server: keep the screen on (dimmed after a minute) while plugged in, so the phone never locks. */
+    var awakeWhenPlugged: Boolean get() = bool("awake", true); set(v) = setB("awake", v)
+    var extraArgs: String get() = sp.getString("extra", "") ?: ""; set(v) { sp.edit().putString("extra", v).apply() }
     var chatRouter: Boolean get() = bool("chatRouter", true); set(v) = setB("chatRouter", v)
+
+    /** Update automatically: check GitHub releases and install when idle. */
+    var autoUpdate: Boolean get() = bool("autoUpdate", true); set(v) = setB("autoUpdate", v)
+    /** A light haptic each time a request lands while the Router tab is open. */
+    var landHaptic: Boolean get() = bool("landHaptic", true); set(v) = setB("landHaptic", v)
+    /** versionName the app last ran as, to say "Updated to X" once after an update. */
+    var lastVersion: String get() = sp.getString("lastVersion", "")!!; set(v) = sp.edit().putString("lastVersion", v).apply()
+    /** First run (dark Core, "Tap the core") is over. Existing installs count as done. */
+    var firstRunDone: Boolean get() = bool("firstRunDone", wantRunning || totalRequests > 0); set(v) = setB("firstRunDone", v)
+    /** The one-time Internet explainer was accepted. */
+    var internetExplained: Boolean get() = bool("netExplained", false); set(v) = setB("netExplained", v)
+    /** Day the free quota was last seen, for the Home "Refilled" moment. */
+    var refillDay: String get() = sp.getString("refillDay", "")!!; set(v) = sp.edit().putString("refillDay", v).apply()
+    /** Best writing speed actually measured on this phone (server requests or the auto-tune bench), and on which model. */
+    var bestTps: Float get() = sp.getFloat("best_tps", 0f); set(v) = sp.edit().putFloat("best_tps", v).apply()
+    var bestTpsModel: String get() = sp.getString("best_tps_model", "")!!; set(v) = sp.edit().putString("best_tps_model", v).apply()
+    /** Best measured writing speed per model id (0 = never measured). */
+    fun bestTpsFor(id: String): Float = sp.getFloat("best_tps:$id", 0f)
+    fun setBestTpsFor(id: String, v: Float) = sp.edit().putFloat("best_tps:$id", v).apply()
 
     var customModels: String
         get() = sp.getString("custom", "[]")!!

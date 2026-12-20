@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- groq.com/favicon.svg (square + bolt knocked out). Brand mark of its owner; used to identify the provider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+        android:pathData="M0 0L24 0L24 24L0 24ZM13.834 3.304L6.733 13.61L12.239 14.108L10.971 21.292L18.073 10.987L12.566 10.489L13.834 3.304Z"/>
+</vector>

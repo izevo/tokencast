@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Themed-icon (Android 13+) layer: the TokenCast mark as one flat silhouette. The launcher tints it; only alpha counts. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp" android:height="108dp"
+    android:viewportWidth="108" android:viewportHeight="108">
+    <path android:fillColor="#FFFFFFFF"
+        android:pathData="M35.79 35.33 L79.93 35.33 A0.37 0.37 0 0 1 80.25 35.9 L75.06 44.21 A3.36 3.36 0 0 1 72.21 45.79 L28.07 45.79 A0.37 0.37 0 0 1 27.75 45.21 L32.94 36.91 A3.36 3.36 0 0 1 35.79 35.33Z M43.03 50.64 L53.56 50.64 A0.37 0.37 0 0 1 53.88 51.21 L41.46 71.09 A3.36 3.36 0 0 1 38.61 72.67 L28.07 72.67 A0.37 0.37 0 0 1 27.76 72.1 L40.18 52.22 A3.36 3.36 0 0 1 43.03 50.64Z M62.07 50.64 L70.36 50.64 A0.37 0.37 0 0 1 70.68 51.21 L66.66 57.65 A3.36 3.36 0 0 1 63.81 59.23 L55.52 59.23 A0.37 0.37 0 0 1 55.2 58.66 L59.22 52.22 A3.36 3.36 0 0 1 62.07 50.64Z M53.67 64.08 L59.72 64.08 A0.37 0.37 0 0 1 60.04 64.65 L56.02 71.09 A3.36 3.36 0 0 1 53.17 72.67 L47.12 72.67 A0.37 0.37 0 0 1 46.8 72.1 L50.82 65.66 A3.36 3.36 0 0 1 53.67 64.08Z"/>
+</vector>

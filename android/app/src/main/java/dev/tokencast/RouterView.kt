@@ -2,387 +2,432 @@ package dev.tokencast
 
 import android.app.Activity
 import android.app.AlertDialog
-import android.content.ClipboardManager
 import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
-import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.RectF
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.provider.MediaStore
-import android.text.InputType
 import android.view.Gravity
 import android.view.View
-import android.widget.EditText
 import android.widget.LinearLayout
 import android.widget.TextView
+import org.json.JSONArray
+import org.json.JSONObject
+import java.net.HttpURLConnection
+import java.net.URL
 import java.util.concurrent.Executors
 
 /**
- * The Router tab: free cloud providers (the user's own free keys) and this phone behind one address.
- * Design: docs/router-design.md.
+ * The Router tab (spec section 3): the mesh, the free tokens left today, and the providers, live and locked.
+ * The word "key" appears only inside the unlock sheet.
  */
 class RouterView(
     private val act: Activity, private val u: Ui, private val prefs: Prefs,
-    private val baseUrl: () -> String, private val copy: (String, String) -> Unit, private val openTab: (Int) -> Unit,
+    @Suppress("unused") private val baseUrl: () -> String, @Suppress("unused") private val copy: (String, String) -> Unit,
+    private val openTab: (Int) -> Unit,
 ) {
     private val io = Executors.newSingleThreadExecutor()
+    private lateinit var mesh: MeshView
+    private lateinit var testBtn: TextView
     private lateinit var hero: RollingText
     private lateinit var heroCaption: TextView
+    private lateinit var heroPrefix: TextView
     private lateinit var heroSub: TextView
     private lateinit var heroGain: TextView
-    private lateinit var bar: QuotaBar
-    private lateinit var emptyBox: LinearLayout
-    private lateinit var mainBox: LinearLayout
-    private lateinit var addrText: TextView
-    private lateinit var keyText: TextView
-    private lateinit var providersBox: LinearLayout
-    private lateinit var moreBox: LinearLayout
-    private lateinit var recentBox: LinearLayout
-    private lateinit var listNote: TextView
+    private lateinit var unlockBtn: View
+    private lateinit var liveGroup: Ui.Group
+    private lateinit var lockedGroup: Ui.Group
+    private lateinit var recentGroup: Ui.Group
+    private lateinit var unlock: UnlockSheet
     private var sig = ""
+    private var meshSig = ""
+    private var testing = false
 
     fun page(col: LinearLayout): LinearLayout {
-        hero = RollingText(act, 64f, Color.WHITE, w = 300, tracking = -1f).apply { text = "0" }
-        col.addView(hero, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(8) })
-        heroCaption = u.text("free tokens left today", 15f, Ui.SUB).apply { gravity = Gravity.CENTER }
-        col.addView(heroCaption)
-        heroSub = u.text("", 13f, Ui.SUB).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(2), 0, 0) }
-        col.addView(heroSub)
-        heroGain = u.text("", 14f, Ui.GREEN, bold = true).apply { gravity = Gravity.CENTER; alpha = 0f; setPadding(0, u.dp(6), 0, 0) }
-        col.addView(heroGain)
-        bar = QuotaBar(act)
-        col.addView(bar, LinearLayout.LayoutParams(-1, u.dp(8)).apply { setMargins(u.dp(28), u.dp(14), u.dp(28), u.dp(18)) })
-        hero.setOnClickListener { toast("Estimated from each provider's published free limits and what this phone has sent today.") }
+        unlock = UnlockSheet(act, u, io) { p -> unlocked(p) }
 
-        // First run: nothing added yet.
-        emptyBox = u.vbox().apply { gravity = Gravity.CENTER_HORIZONTAL }
-        emptyBox.addView(u.text("Add free keys from AI providers and this phone serves them all behind one address. When they run out, it answers with its own model.", 15f, Color.parseColor("#AEAEB2")).apply { gravity = Gravity.CENTER; setLineSpacing(0f, 1.2f); setPadding(u.dp(8), 0, u.dp(8), 0) })
-        val qs = u.pill("Quick setup", Ui.BLUE, 17f) { quickSetup() }
-        emptyBox.addView(qs, LinearLayout.LayoutParams(u.dp(220), u.dp(50)).apply { topMargin = u.dp(18) })
-        emptyBox.addView(u.text("Add a provider myself", 15f, Ui.BLUE).apply { gravity = Gravity.CENTER; setPadding(u.dp(12), u.dp(14), u.dp(12), u.dp(18)); setOnClickListener { pickProvider() } })
-        col.addView(emptyBox)
-
-        mainBox = u.vbox()
-        col.addView(mainBox)
-        val con = u.section(mainBox, "Connect")
-        fun line(label: String, value: TextView, onTap: () -> Unit) {
-            val r = u.hbox().apply { setPadding(0, u.dp(4), 0, u.dp(4)); setOnClickListener { onTap() } }
-            r.addView(u.text(label, 15f, Ui.SUB), LinearLayout.LayoutParams(u.dp(76), -2))
-            r.addView(value, LinearLayout.LayoutParams(0, -2, 1f))
-            con.addView(r)
+        mesh = MeshView(act)
+        col.addView(mesh, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(4) })
+        mesh.onUnlock = { id -> Router.byId(act, id)?.let { unlock.show(it) } }
+        mesh.onLongPress = { id -> Router.byId(act, id)?.let { providerSheet(it) } }
+        mesh.onShare = { share() }
+        mesh.onStartCore = { openTab(0) }
+        mesh.onLanded = { sig = ""; refresh() }
+        mesh.landHaptic = { prefs.landHaptic }
+        mesh.phoneCallout = {
+            val m = Models.byId(act, prefs.modelId)
+            "This phone" + (m?.let { " · ${it.name}" } ?: "") to when {
+                !ServerService.running -> "Off. Start the core on Home."
+                ServerService.ready -> "Answers when the cloud runs out"
+                else -> "Model not loaded"
+            }
         }
-        addrText = u.text("", 14f, mono = true); keyText = u.text("", 14f, mono = true)
-        line("Address", addrText) { copy("Address", baseUrl()) }
-        line("API key", keyText) { copy("API key", prefs.apiKey) }
-        line("Model", u.text(Router.AUTO, 14f, mono = true)) { copy("Model", Router.AUTO) }
-        val btns = LinearLayout(act).apply { setPadding(0, u.dp(12), 0, 0) }
-        btns.addView(u.pill("Copy address", Ui.FILL, 15f) { copy("Address", baseUrl()) }, LinearLayout.LayoutParams(0, u.dp(42), 1f))
-        btns.addView(u.pill("Copy key", Ui.FILL, 15f) { copy("API key", prefs.apiKey) }, LinearLayout.LayoutParams(0, u.dp(42), 1f).apply { leftMargin = u.dp(8) })
-        con.addView(btns)
-        con.addView(u.text("One key and one address for everything below. Keys are stored encrypted on this phone and sent only to the provider they belong to.", 12.5f, Ui.SUB).apply { setPadding(0, u.dp(12), 0, 0) })
+        // Each time the tab opens: a catalog older than an hour is refreshed.
+        mesh.onShown = { io.execute { if (Router.refresh(act, maxAgeMs = 3_600_000L)) act.runOnUiThread { sig = ""; meshSig = ""; refresh() } } }
 
-        val prov = u.section(mainBox, "Providers")
-        providersBox = u.vbox(); prov.addView(providersBox)
-        mainBox.addView(u.text("With cloud providers on, prompts leave this phone and go to the provider that answers. Use the model \"local\" to keep a request on the phone.", 12.5f, Ui.SUB).apply { setPadding(u.dp(4), 0, u.dp(4), u.dp(14)) })
+        // After 20 s of quiet with the server on: one real request, so the mesh can show what it does.
+        testBtn = u.t("Send a test request", Type.SUBHEAD, Ui.BLUE).apply {
+            gravity = Gravity.CENTER; alpha = 0f; visibility = View.INVISIBLE
+            setOnClickListener { Motion.tick(this); testRequest() }
+        }
+        col.addView(testBtn, LinearLayout.LayoutParams(-1, u.dp(40)))
 
-        val more = u.section(mainBox, "Add more free providers")
-        moreBox = u.vbox(); more.addView(moreBox)
-        listNote = u.text("", 12.5f, Ui.SUB).apply { setPadding(u.dp(4), 0, u.dp(4), u.dp(14)); setLineSpacing(0f, 1.2f) }
-        mainBox.addView(listNote)
+        // An estimate from published limits, so it says "about".
+        heroPrefix = u.t("about", Type.SUBHEAD, Ui.SUB).apply { gravity = Gravity.CENTER }
+        col.addView(heroPrefix, LinearLayout.LayoutParams(-1, -2))
+        hero = RollingText(act, 64f, Color.WHITE, w = 300, tracking = -1.4f).apply { text = "0" }
+        col.addView(hero, LinearLayout.LayoutParams(-1, -2))
+        heroCaption = u.t("free tokens left today", Type.SUBHEAD, Ui.SUB).apply { gravity = Gravity.CENTER }
+        col.addView(heroCaption, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(2) })
+        heroSub = u.t("", Type.SUBHEAD, Ui.SUB).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(2), 0, 0) }
+        col.addView(heroSub, LinearLayout.LayoutParams(-1, -2))
+        heroGain = u.t("", Type.SUBHEAD, Ui.EMERALD).apply { gravity = Gravity.CENTER; alpha = 0f; setPadding(0, u.dp(6), 0, 0); typeface = Fonts.inter(600) }
+        col.addView(heroGain, LinearLayout.LayoutParams(-1, -2))
+        val tip = View.OnClickListener { toast("Estimated from each provider's published free limits and what this phone has sent today.") }
+        hero.setOnClickListener(tip); heroCaption.setOnClickListener(tip); heroPrefix.setOnClickListener(tip)
 
-        val rec = u.section(mainBox, "Recent")
-        recentBox = u.vbox(); rec.addView(recentBox)
+        unlockBtn = u.bigButton("Unlock more") { nextLocked()?.let { unlock.show(it) } }
+        col.addView(unlockBtn, LinearLayout.LayoutParams(-1, u.dp(50)).apply { topMargin = u.dp(16) })
 
-        val opt = u.section(mainBox, "Options")
-        opt.addView(u.switchRow("Use cloud providers", "Off keeps every request on this phone.", Router.cloudOn(act)) { Router.setCloudOn(act, it); sig = "" }.first.apply { setPadding(0, 0, 0, 0) })
-        opt.addView(u.switchRow("Answer on this phone when the cloud runs out", "Needs a model downloaded in Models.", Router.localFallback(act)) { Router.setLocalFallback(act, it) }.first)
-        opt.addView(u.switchRow("Chat tab uses the router", "Off: the Chat tab only talks to this phone's model.", prefs.chatRouter) { prefs.chatRouter = it }.first)
-        opt.addView(u.text("Free tiers are for your own use. Don't share this key with other people: most providers' terms forbid passing their free access on.", 12.5f, Ui.SUB).apply { setPadding(0, u.dp(14), 0, 0) })
+        liveGroup = u.group(col, "Live")
+        lockedGroup = u.group(col, "Locked", footer = "")
+        recentGroup = u.group(col, "Recent")
 
-        io.execute { Router.refresh(act); act.runOnUiThread { sig = ""; refresh() } }
+        val opt = u.group(col, "Options", footer = "Free tiers are for your own use. Don't pass this phone's address and access on to other people: most providers' terms forbid sharing free access.")
+        opt.add(u.switchCell("Use cloud providers", "Off keeps every request on this phone.", Router.cloudOn(act)) { Router.setCloudOn(act, it); sig = ""; meshSig = ""; refresh() }.first)
+        opt.add(u.switchCell("Answer on this phone when the cloud runs out", "Needs a model downloaded in Models.", Router.localFallback(act)) { Router.setLocalFallback(act, it) }.first)
+        col.addView(u.t("With cloud providers on, prompts leave this phone and go to the provider that answers. Use the model \"local\" to keep a request on the phone.",
+            Type.FOOTNOTE, Ui.SUB).apply { setPadding(u.dp(16), u.dp(14), u.dp(16), 0) })
+
+        io.execute { Router.refresh(act); act.runOnUiThread { sig = ""; meshSig = ""; refresh() } }
         return col
     }
 
     // ---------- render ----------
 
     fun refresh() {
+        if (!::mesh.isInitialized) return
         val keyed = Router.keyed(act)
         val active = Router.active(act)
-        val left = Router.freeLeftToday(act)
-        // Before any key: show what is on offer, so the first screen says what the tab is for.
+        val locked = Router.locked(act)
         val all = Router.providers(act)
-        hero.text = compact(if (keyed.isEmpty()) all.sumOf { it.tokensPerDay } else left)
-        heroCaption.text = if (keyed.isEmpty()) "free AI tokens a day, waiting for your keys" else "free tokens left today"
+        val left = Router.freeLeftToday(act)
+        // "none": nothing with a published daily allowance is unlocked yet, so show what is on offer.
+        val none = keyed.none { it.tokensPerDay > 0 }
+        val noKeyLive = active.filter { it.noKey }
+        hero.text = compact(if (none) all.sumOf { it.tokensPerDay } else left)
+        heroCaption.text = if (none) "free tokens a day, ready to unlock" else "free tokens left today"
+        hero.contentDescription = "about ${compact(if (none) all.sumOf { it.tokensPerDay } else left)} ${heroCaption.text}"
         heroSub.text = when {
-            keyed.isEmpty() -> "${all.size} providers with free tiers, one key for all of them"
             !Router.cloudOn(act) -> "Cloud is off. Every request stays on this phone."
+            none && noKeyLive.isNotEmpty() -> "${noKeyLive.joinToString(" and ") { it.label }} answer now, no sign-up"
+            none -> "${all.count { it.tokensPerDay > 0 }} providers, one tap each"
             active.isEmpty() -> "Every provider is paused"
+            left == 0L -> "Cloud quota used up. Answering on this phone until midnight."
             else -> "${active.size} ${if (active.size == 1) "provider" else "providers"}" + if (localReady()) " and this phone" else ""
         }
-        if (left == 0L && active.isNotEmpty()) heroSub.text = "Cloud quota used up. Answering on this phone until midnight."
-        bar.set((if (keyed.isEmpty()) all else active).map { p -> Triple(color(p), if (keyed.isEmpty()) 0L else Router.used(act, p.id).second, p.tokensPerDay) })
-        emptyBox.visibility = if (keyed.isEmpty()) View.VISIBLE else View.GONE
-        addrText.text = baseUrl().removePrefix("http://")
-        keyText.text = prefs.apiKey.take(10) + "…" + prefs.apiKey.takeLast(4)
+        val more = locked.sumOf { it.tokensPerDay }
+        unlockBtn.visibility = if (locked.isEmpty()) View.GONE else View.VISIBLE
+        (unlockBtn as TextView).text = if (more > 0) "Unlock ${compact(more)} more a day" else "Unlock more providers"
+
+        renderMesh(active, keyed, locked)
+        updateTestButton()
 
         val now = System.currentTimeMillis()
         val s = keyed.joinToString { p -> "${p.id}${Router.isOn(act, p.id)}${Router.used(act, p.id)}${Router.cooldown[p.id]?.let { it > now }}${Router.lastError[p.id]}" } +
-            Router.recent.peekFirst()?.at + localReady() + Router.catalogVersion + Router.cloudOn(act) + (now / 30_000)
+            Router.recent.peekFirst()?.at + localReady() + ServerService.running + Router.catalogVersion + Router.cloudOn(act) + Router.noKeyAcked(act) + (now / 30_000)
         if (s == sig) return
         sig = s
-        renderProviders(keyed); renderMore(keyed); renderRecent()
-        listNote.text = (if (Router.catalogUpdated.isNotEmpty()) "List updated ${Router.catalogUpdated}. " else "") +
-            "Limits are each provider's published free tier and can change. New providers appear here without an app update."
+        renderLive(keyed); renderLocked(locked); renderRecent()
+        lockedGroup.setFooter((if (Router.catalogUpdated.isNotEmpty()) "List updated ${dayMonth(Router.catalogUpdated)}. " else "") +
+            "Limits are each provider's published free tier and can change.")
     }
 
     private fun localReady() = ServerService.ready
 
-    private fun renderProviders(keyed: List<Router.Provider>) {
-        providersBox.removeAllViews()
+    private fun state(p: Router.Provider, now: Long): MeshView.State {
+        val cool = Router.cooldown[p.id]?.takeIf { it > now }
+        return when {
+            !Router.unlocked(act, p.id) -> MeshView.State.LOCKED
+            !Router.isOn(act, p.id) -> MeshView.State.PAUSED
+            cool != null && Router.lastError[p.id]?.startsWith("Key") == true -> MeshView.State.BROKEN
+            cool != null -> MeshView.State.COOLING
+            else -> MeshView.State.LIVE
+        }
+    }
+
+    private fun renderMesh(active: List<Router.Provider>, keyed: List<Router.Provider>, locked: List<Router.Provider>) {
         val now = System.currentTimeMillis()
-        keyed.forEachIndexed { i, p ->
+        val order = active + keyed.filter { k -> active.none { it.id == k.id } } + locked.sortedByDescending { it.tokensPerDay }
+        val specs = order.map { p ->
+            val used = Router.used(act, p.id).second
+            val st = state(p, now)
+            val rem = (p.tokensPerDay - used).coerceAtLeast(0)
+            val label = when (st) {
+                MeshView.State.LOCKED -> if (p.tokensPerDay > 0) "+${compact(p.tokensPerDay)}" else "locked"
+                MeshView.State.PAUSED -> if (waitingOk(p)) "off" else "paused"
+                MeshView.State.BROKEN -> "rejected"
+                MeshView.State.COOLING -> "back ${hhmm(Router.cooldown[p.id] ?: now)}"
+                MeshView.State.LIVE -> if (p.tokensPerDay > 0) compact(rem) else "live"
+            }
+            val last = Router.recent.firstOrNull { it.provider == p.id }
+            MeshView.Spec(p.id, p.label, ProviderLogo.color(p), ProviderLogo.res(act, p.id), st, rem, p.tokensPerDay, label,
+                p.label + if (p.tokensPerDay > 0) " · ${compact(used)} of ${compact(p.tokensPerDay)} used" else "",
+                "${p.models.size} ${if (p.models.size == 1) "model" else "models"}" + (last?.let { " · last answer %.1f s".format(it.ms / 1000.0) } ?: ""))
+        }
+        val offline = !ServerService.running
+        val ms = specs.toString() + offline
+        if (ms == meshSig) return
+        meshSig = ms
+        mesh.setNodes(specs, offline)
+    }
+
+    private fun updateTestButton() {
+        val want = !testing && ServerService.running && (Router.active(act).isNotEmpty() || ServerService.ready) && mesh.idleFor(20_000)
+        val vis = testBtn.visibility == View.VISIBLE && testBtn.alpha > 0.5f
+        if (want && !vis) { testBtn.visibility = View.VISIBLE; Motion.fade(testBtn, 1f, 400) }
+        else if (!want && vis) { Motion.fade(testBtn, 0f); testBtn.postDelayed({ if (testBtn.alpha < 0.05f) testBtn.visibility = View.INVISIBLE }, 260) }
+    }
+
+    /** One real request to model "auto" through this phone's own router; the mesh shows what really happens. */
+    private fun testRequest() {
+        if (testing) return
+        testing = true; updateTestButton()
+        val key = prefs.apiKey
+        io.execute {
+            runCatching {
+                val c = URL("http://127.0.0.1:${Prefs.PORT}/v1/chat/completions").openConnection() as HttpURLConnection
+                c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 5000; c.readTimeout = 120_000
+                c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer $key")
+                val body = JSONObject().put("model", Router.AUTO).put("stream", true).put("max_tokens", 48)
+                    .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Say hello from TokenCast in one short sentence.")))
+                c.outputStream.use { it.write(body.toString().toByteArray()) }
+                (if (c.responseCode in 200..299) c.inputStream else c.errorStream)?.use { s -> val b = ByteArray(8192); while (s.read(b) >= 0) { } }
+                c.disconnect()
+            }
+            act.runOnUiThread { testing = false; refresh() }
+        }
+    }
+
+    // ---------- lists ----------
+
+    private fun arrow() = android.widget.ImageView(act).apply {
+        setImageResource(R.drawable.ic_chevron); imageTintList = android.content.res.ColorStateList.valueOf(Ui.TERTIARY)
+    }
+
+    /** A 29dp-icon row: [icon] title / sub (with an optional quota bar), value on the right. */
+    private fun row(icon: View, title: String, sub: String, value: String, valueColor: Int, frac: Float?, barColor: Int, chevron: Boolean, trailing: View? = null, sub2: String = "", onTap: (() -> Unit)?): View {
+        val r = u.hbox().apply { minimumHeight = u.dp(Ui.ROW_MIN); setPadding(u.dp(16), u.dp(11), u.dp(16), u.dp(11)) }
+        r.addView(icon, LinearLayout.LayoutParams(u.dp(29), u.dp(29)).apply { rightMargin = u.dp(15) })
+        val col = u.vbox()
+        col.addView(u.t(title, Type.BODY).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+        if (frac != null) {
+            val line = u.hbox().apply { setPadding(0, u.dp(5), 0, 0) }
+            line.addView(QuotaBar(act).apply { set(listOf(Triple(barColor, (frac * 1000).toLong(), 1000L))); invert = true }, LinearLayout.LayoutParams(u.dp(64), u.dp(4)).apply { rightMargin = u.dp(8) })
+            line.addView(u.t(sub, Type.FOOTNOTE, Ui.SUB, tnum = true).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
+            col.addView(line)
+        } else if (sub.isNotEmpty()) col.addView(u.t(sub, Type.FOOTNOTE, Ui.SUB).apply { setPadding(0, u.dp(2), 0, 0); maxLines = 2; ellipsize = android.text.TextUtils.TruncateAt.END })
+        if (sub2.isNotEmpty()) col.addView(u.t(sub2, Type.FOOTNOTE, Ui.SUB).apply { setPadding(0, u.dp(2), 0, 0); maxLines = 1 })
+        r.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        if (value.isNotEmpty()) r.addView(u.t(value, Type.BODY, valueColor, tnum = true).apply { maxLines = 1 }, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = u.dp(8) })
+        if (trailing != null) r.addView(trailing, LinearLayout.LayoutParams(-2, -2).apply { leftMargin = u.dp(8) })
+        if (chevron) r.addView(arrow(), LinearLayout.LayoutParams(u.dp(9), u.dp(15)).apply { leftMargin = u.dp(10) })
+        if (onTap != null) { r.background = u.rowBg(); r.isClickable = true; r.setOnClickListener { Motion.tick(r); onTap() } }
+        return r
+    }
+
+    /** A no-key provider that gets nothing until the user taps OK on the cloud notice. */
+    private fun waitingOk(p: Router.Provider) = p.noKey && !Router.noKeyAcked(act) && !Router.urlChanged(act, p.id)
+    private fun cloudNotice() { (act as? MainActivity)?.let { CloudNotice.show(it) { sig = ""; meshSig = ""; refresh() } } }
+
+    private fun renderLive(keyed: List<Router.Provider>) {
+        liveGroup.clear()
+        val now = System.currentTimeMillis()
+        if (Router.cloudOn(act) && !Router.noKeyAcked(act) && Router.noKeyPending(act).isNotEmpty())
+            liveGroup.add(u.cell("Tap to turn on free no-sign-up providers", Router.noKeyPending(act).joinToString(" and ") { it.name }, titleColor = Ui.BLUE) { cloudNotice() })
+        val active = Router.active(act)
+        val ordered = active + keyed.filter { k -> active.none { it.id == k.id } }
+        ordered.forEach { p ->
             val (reqs, used) = Router.used(act, p.id)
             val cool = Router.cooldown[p.id]?.takeIf { it > now }
             val err = Router.lastError[p.id]
-            val (right, rightColor) = when {
+            val st = state(p, now)
+            val (value, vc) = when {
                 Router.urlChanged(act, p.id) -> "Address changed" to Ui.ORANGE
-                !Router.isOn(act, p.id) -> "Paused" to Ui.SUB
-                cool != null && err?.startsWith("Key") == true -> "Key rejected" to Ui.RED
+                !Router.cloudOn(act) -> "Off" to Ui.SUB
+                waitingOk(p) -> "Off" to Ui.SUB
+                st == MeshView.State.PAUSED -> "Paused" to Ui.SUB
+                st == MeshView.State.BROKEN -> "Key rejected" to Ui.RED
                 cool != null -> "Back at ${hhmm(cool)}" to Ui.ORANGE
-                else -> compact((p.tokensPerDay - used).coerceAtLeast(0)) to Color.WHITE
+                p.tokensPerDay > 0 -> compact((p.tokensPerDay - used).coerceAtLeast(0)) to Ui.SUB
+                else -> "Live" to Ui.SUB
             }
             val sub = when {
-                Router.urlChanged(act, p.id) -> "Tap to check the new address before your key is sent"
+                Router.urlChanged(act, p.id) -> "Tap to check the new address first"
+                waitingOk(p) && Router.cloudOn(act) -> "No sign-up · waiting for your OK"
+                st == MeshView.State.BROKEN -> "Tap to unlock it again"
                 cool != null -> err ?: "Paused for now"
-                p.tokensPerDay > 0 -> "${compact(used)} of about ${compact(p.tokensPerDay)} used" + if (reqs > 0) ", $reqs requests" else ""
+                p.tokensPerDay > 0 -> "${compact(used)} of ${compact(p.tokensPerDay)} used"
+                p.noKey -> "No sign-up" + if (reqs > 0) " · $reqs requests today" else ""
                 else -> "$reqs requests today"
             }
-            providersBox.addView(row(p.name.take(1), color(p), p.name, right, rightColor, sub,
-                if (p.tokensPerDay > 0) (used.toFloat() / p.tokensPerDay).coerceIn(0f, 1f) else null, i > 0) { providerSheet(p) })
+            val frac = if (p.tokensPerDay > 0 && st != MeshView.State.BROKEN && !Router.urlChanged(act, p.id)) (used.toFloat() / p.tokensPerDay).coerceIn(0f, 1f) else null
+            val sub2 = if (p.noKey && p.tokensPerDay > 0) "No sign-up" else ""
+            liveGroup.add(row(ProviderLogo.badge(u, act, p), p.name, sub, value, vc, frac, ProviderLogo.color(p), chevron = true, sub2 = sub2) {
+                when {
+                    Router.urlChanged(act, p.id) -> urlSheet(p)
+                    waitingOk(p) && Router.cloudOn(act) -> cloudNotice()
+                    st == MeshView.State.BROKEN -> unlock.show(p, chain = false)
+                    else -> providerSheet(p)
+                }
+            }, 60)
         }
+        // This phone, pinned last
         val m = Models.byId(act, prefs.modelId)
         val phoneOk = m != null && Models.isReady(act, m)
-        providersBox.addView(row("P", Color.parseColor("#64D2FF"), "This phone",
-            if (!phoneOk) "No model" else if (localReady()) "Always available" else "Off", if (phoneOk && localReady()) Ui.GREEN else Ui.SUB,
-            if (!phoneOk) "Download a model so the router can always answer." else "${m!!.name}, answers when the cloud runs out",
-            null, keyed.isNotEmpty()) { if (!phoneOk) openTab(3) else openTab(0) })
+        val (v, vc) = when {
+            !phoneOk -> "No model" to Ui.SUB
+            localReady() -> "Always available" to Ui.EMERALD
+            ServerService.running -> "Loading" to Ui.ORANGE
+            else -> "Off" to Ui.SUB
+        }
+        val phoneIcon = PhoneMark(act).apply { background = u.round(Ui.GUNMETAL, u.dp(7)) }
+        val dot = if (v == "Always available") u.dot(Ui.EMERALD, 6) else null
+        val row = row(phoneIcon, "This phone", if (!phoneOk) "Download a model so the router can always answer." else m!!.name,
+            v, vc, null, 0, chevron = false, trailing = null) { if (!phoneOk) openTab(3) else openTab(0) }
+        if (dot != null) (row as LinearLayout).addView(dot, row.childCount - 1, LinearLayout.LayoutParams(u.dp(6), u.dp(6)).apply { rightMargin = u.dp(6) })
+        liveGroup.add(row, 60)
     }
 
-    private fun renderMore(keyed: List<Router.Provider>) {
-        moreBox.removeAllViews()
-        val rest = Router.providers(act).filter { p -> keyed.none { it.id == p.id } }
-        if (rest.isEmpty()) { moreBox.addView(u.text("You've added every provider on the list.", 14f, Ui.SUB)); return }
-        rest.forEachIndexed { i, p ->
-            val r = u.hbox().apply { setPadding(0, if (i == 0) 0 else u.dp(14), 0, 0); setOnClickListener { keySheet(p, null) } }
-            r.addView(mark(p.name.take(1), color(p)), LinearLayout.LayoutParams(u.dp(30), u.dp(30)))
-            val t = u.vbox().apply { setPadding(u.dp(12), 0, u.dp(8), 0) }
-            t.addView(u.text(p.name, 16f))
-            t.addView(u.text(p.blurb.ifEmpty { "${p.models.size} free models" } + if (p.tokensPerDay > 0) " About ${compact(p.tokensPerDay)} tokens a day." else "", 12.5f, Ui.SUB))
-            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(u.pill("Get key", Ui.FILL, 14f) { keySheet(p, null) }, LinearLayout.LayoutParams(-2, u.dp(34)))
-            moreBox.addView(r)
+    private fun renderLocked(locked: List<Router.Provider>) {
+        lockedGroup.clear()
+        lockedGroup.visible = locked.isNotEmpty()
+        if (locked.isEmpty()) return
+        locked.forEach { p ->
+            val btn = u.t("Unlock", Type.HEADLINE, Ui.BLUE).apply { setPadding(u.dp(6), u.dp(6), 0, u.dp(6)) }
+            val r = row(ProviderLogo.badge(u, act, p), p.name, if (p.tokensPerDay > 0) "+${compact(p.tokensPerDay)} tokens a day" else "Free tier", "", Ui.SUB, null, 0,
+                chevron = false, trailing = btn) { unlock.show(p) }
+            lockedGroup.add(r, 60)
         }
     }
 
     private fun renderRecent() {
-        recentBox.removeAllViews()
+        recentGroup.clear()
         val list = Router.recent.take(12)
-        if (list.isEmpty()) { recentBox.addView(u.text("Requests show up here, with the provider that answered.", 14f, Ui.SUB)); return }
-        list.forEachIndexed { i, h ->
+        if (list.isEmpty()) { recentGroup.add(u.cell("Requests show up here, with the provider that answered.").view); return }
+        list.forEach { h ->
             val p = Router.byId(act, h.provider)
             val name = p?.name ?: "This phone"
-            val r = u.hbox().apply { setPadding(0, if (i == 0) 0 else u.dp(10), 0, 0) }
-            r.addView(mark(if (p == null) "P" else name.take(1), p?.let { color(it) } ?: Color.parseColor("#64D2FF")), LinearLayout.LayoutParams(u.dp(24), u.dp(24)))
-            val t = u.vbox().apply { setPadding(u.dp(10), 0, u.dp(8), 0) }
-            t.addView(u.text(h.model.substringAfterLast('/'), 14f).apply { maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END })
-            t.addView(u.text(name + (if (h.fellBack) ", after another provider was busy" else "") + ", %.1f s".format(h.ms / 1000.0), 12f, Ui.SUB))
-            r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-            r.addView(u.text((if (h.tokens > 0) compact(h.tokens) + "  " else "") + hhmm(h.at), 12f, Ui.SUB))
-            recentBox.addView(r)
+            val icon = p?.let { ProviderLogo.badge(u, act, it) } ?: PhoneMark(act).apply { background = u.round(Ui.GUNMETAL, u.dp(7)) }
+            val sub = name + (if (h.fellBack) ", after another provider was busy" else "") + ", %.1f s".format(h.ms / 1000.0)
+            recentGroup.add(row(icon, h.model.substringAfterLast('/'), sub, (if (h.tokens > 0) compact(h.tokens) + "  " else "") + hhmm(h.at),
+                if (h.fellBack) Ui.ORANGE else Ui.SUB, null, 0, chevron = false) { recentSheet(h) }, 60)
         }
     }
 
-    private fun row(letter: String, c: Int, title: String, right: String, rightColor: Int, sub: String, frac: Float?, gap: Boolean, onTap: () -> Unit): View {
-        val box = u.vbox().apply { setPadding(0, if (gap) u.dp(14) else 0, 0, 0); setOnClickListener { onTap() } }
-        val r = u.hbox()
-        r.addView(mark(letter, c), LinearLayout.LayoutParams(u.dp(30), u.dp(30)))
-        val t = u.vbox().apply { setPadding(u.dp(12), 0, u.dp(8), 0) }
-        t.addView(u.text(title, 16f))
-        t.addView(u.text(sub, 12.5f, Ui.SUB))
-        r.addView(t, LinearLayout.LayoutParams(0, -2, 1f))
-        r.addView(u.text(right, 15f, rightColor, bold = true))
-        box.addView(r)
-        if (frac != null) box.addView(QuotaBar(act).apply { set(listOf(Triple(c, (frac * 1000).toLong(), 1000L))); invert = true },
-            LinearLayout.LayoutParams(-1, u.dp(4)).apply { setMargins(u.dp(42), u.dp(8), 0, 0) })
-        return box
+    private fun recentSheet(h: Router.Hit) {
+        val p = Router.byId(act, h.provider)
+        val sh = Sheet(act, u, "Request")
+        val g = u.group(sh.body, first = true)
+        g.add(u.cell("Answered by", value = p?.name ?: "This phone"))
+        g.add(u.cell("Model", value = h.model.substringAfterLast('/')))
+        g.add(u.cell("Time", value = "%.1f s".format(h.ms / 1000.0)))
+        g.add(u.cell("Tokens", value = if (h.tokens > 0) "%,d".format(h.tokens) else "not reported"))
+        g.add(u.cell("At", value = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault()).format(java.util.Date(h.at))))
+        if (h.fellBack) sh.body.addView(u.t("Another provider was busy first, so this one answered.", Type.FOOTNOTE, Ui.ORANGE).apply { setPadding(u.dp(16), u.dp(8), u.dp(16), 0) })
+        sh.show()
     }
 
-    private fun mark(letter: String, c: Int) = TextView(act).apply {
-        text = letter.uppercase(); gravity = Gravity.CENTER; textSize = 14f; setTextColor(Color.WHITE); typeface = u.weight(700)
-        background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(c) }
-    }
+    // ---------- unlock and provider sheets ----------
 
-    // ---------- sheets ----------
+    /** The next one to offer: quick-setup providers first, then the most tokens a day. */
+    private fun nextLocked(): Router.Provider? = Router.locked(act).sortedWith(
+        compareBy<Router.Provider> { Router.quickSetup.indexOf(it.id).let { i -> if (i < 0) 99 else i } }.thenByDescending { it.tokensPerDay }).firstOrNull()
 
-    /** Get a free key: open the provider's key page, paste, test. [then] runs after it works (Quick setup). */
-    private fun keySheet(p: Router.Provider, then: (() -> Unit)?, step: String = "") {
-        val box = u.vbox(u.dp(22))
-        if (step.isNotEmpty()) box.addView(u.text(step, 13f, Ui.SUB))
-        box.addView(u.text(p.name, 22f, bold = true))
-        box.addView(u.text(listOf(p.blurb, if (p.tokensPerDay > 0) "About ${compact(p.tokensPerDay)} tokens a day." else "").filter { it.isNotEmpty() }.joinToString(" "), 14f, Color.parseColor("#AEAEB2")).apply { setPadding(0, u.dp(4), 0, u.dp(14)) })
-        if (p.steps.isNotEmpty()) box.addView(u.text(p.steps, 14f).apply { setLineSpacing(0f, 1.2f); setPadding(0, 0, 0, u.dp(10)) })
-        box.addView(u.pill("Open ${p.name}", Ui.FILL, 15f) { runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(p.signupUrl))) } }, LinearLayout.LayoutParams(-1, u.dp(44)))
-        val field = EditText(act).apply {
-            hint = "Paste your ${p.name} key"; setHintTextColor(Ui.SUB); setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.MONOSPACE
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD; isSingleLine = true
-            background = u.round(Ui.FILL, u.dp(12)); setPadding(u.dp(14), u.dp(12), u.dp(14), u.dp(12))
-        }
-        box.addView(field, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(10) })
-        val account = if (!Router.needsAccount(p)) null else EditText(act).apply {
-            hint = "Account ID (in the dashboard's address bar)"; setHintTextColor(Ui.SUB); setTextColor(Color.WHITE); textSize = 14f; typeface = android.graphics.Typeface.MONOSPACE
-            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD; isSingleLine = true
-            background = u.round(Ui.FILL, u.dp(12)); setPadding(u.dp(14), u.dp(12), u.dp(14), u.dp(12))
-            box.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(8) })
-        }
-        val status = u.text("", 13f, Ui.SUB).apply { setPadding(0, u.dp(8), 0, 0) }
-        box.addView(status)
-        val trains = when (p.trains) { "yes" -> "May use free-tier prompts to train its models."; "no" -> "Says it does not train on API prompts."; else -> "Training policy unknown." }
-        box.addView(u.text("Your key is stored encrypted on this phone and sent only to ${p.name}. $trains" + if (p.privacyNote.isNotEmpty()) " ${p.privacyNote}" else "", 12f, if (p.trains == "yes") Ui.ORANGE else Ui.SUB).apply { setPadding(0, u.dp(10), 0, 0) })
-        val d = AlertDialog.Builder(act).setView(android.widget.ScrollView(act).apply { addView(box) })
-            .setPositiveButton("Paste and test", null).setNegativeButton(if (then != null) "Skip" else "Cancel", null).create()
-        d.setOnShowListener {
-            d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener { d.dismiss(); then?.invoke() }
-            val ok = d.getButton(AlertDialog.BUTTON_POSITIVE)
-            ok.setOnClickListener {
-                var key = field.text.toString().trim()
-                if (key.isEmpty()) {
-                    key = (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).primaryClip?.getItemAt(0)?.coerceToText(act)?.toString()?.trim().orEmpty()
-                    field.setText(key)
-                }
-                if (key.isEmpty()) { status.setTextColor(Ui.ORANGE); status.text = "Nothing to paste. Copy the key first."; return@setOnClickListener }
-                if (key.contains(' ') || key.length < 16) { status.setTextColor(Ui.ORANGE); status.text = "That does not look like a ${p.name} key."; return@setOnClickListener }
-                val acct = account?.text?.toString()?.trim()
-                if (account != null && acct.isNullOrEmpty()) { status.setTextColor(Ui.ORANGE); status.text = "Add your account ID too."; return@setOnClickListener }
-                ok.isEnabled = false; status.setTextColor(Ui.SUB); status.text = "Testing key…"
-                io.execute {
-                    val problem = Router.test(p, key, if (acct != null) p.baseUrl.replace("{account_id}", acct) else p.baseUrl)
-                    act.runOnUiThread {
-                        ok.isEnabled = true
-                        if (problem != null) { status.setTextColor(Ui.RED); status.text = problem; ok.text = "Paste again"; return@runOnUiThread }
-                        if (acct != null) Router.setKey(act, "${p.id}.account", acct)
-                        Router.setKey(act, p.id, key); Router.setOn(act, p.id, true)
-                        Router.cooldown.remove(p.id); Router.lastError.remove(p.id)
-                        d.dismiss(); celebrate(p)
-                        then?.invoke()
-                    }
-                }
-            }
-        }
-        d.show()
-    }
-
-    /** The reward: the number grows, a bar segment appears, one haptic tick. */
-    private fun celebrate(p: Router.Provider) {
-        sig = ""; refresh()
-        Motion.confirm(hero)
-        heroGain.text = if (p.tokensPerDay > 0) "+${compact(p.tokensPerDay)} tokens a day from ${p.name}" else "${p.name} added"
+    /** The success moment on the page: the node ignites in the mesh, the number counts up, a line in emerald. */
+    private fun unlocked(p: Router.Provider) {
+        sig = ""; meshSig = ""; refresh()
+        heroGain.text = if (p.tokensPerDay > 0) "+${compact(p.tokensPerDay)} tokens a day from ${p.label}" else "${p.label} unlocked"
         heroGain.animate().cancel(); heroGain.alpha = 0f
         heroGain.animate().alpha(1f).setDuration(250).withEndAction { heroGain.animate().alpha(0f).setStartDelay(3000).setDuration(600).start() }.start()
     }
 
+    private fun urlSheet(p: Router.Provider) {
+        AlertDialog.Builder(act).setTitle("${p.name}'s address changed")
+            .setMessage("The provider list now sends ${p.name} requests to ${Uri.parse(p.baseUrl).host}. Keep using ${p.name} there?")
+            .setPositiveButton("Keep using it") { _, _ -> Router.acceptUrl(act, p.id); sig = ""; meshSig = ""; refresh() }
+            .setNegativeButton(if (p.noKey) "Keep it off" else "Remove") { _, _ ->
+                if (p.noKey) Router.setOn(act, p.id, false) else Router.setKey(act, p.id, null); sig = ""; meshSig = ""; refresh() }.show()
+    }
+
     private fun providerSheet(p: Router.Provider) {
-        if (Router.urlChanged(act, p.id)) {
-            AlertDialog.Builder(act).setTitle("${p.name}'s address changed")
-                .setMessage("The provider list now sends ${p.name} requests to ${Uri.parse(p.baseUrl).host}. Keep using your key there?")
-                .setPositiveButton("Keep using it") { _, _ -> Router.acceptUrl(act, p.id); sig = ""; refresh() }
-                .setNegativeButton("Remove key") { _, _ -> Router.setKey(act, p.id, null); sig = ""; refresh() }.show()
-            return
-        }
+        if (Router.urlChanged(act, p.id)) { urlSheet(p); return }
+        if (waitingOk(p) && Router.cloudOn(act)) { cloudNotice(); return }
         val (reqs, used) = Router.used(act, p.id)
-        val msg = buildString {
-            append("Today: ${compact(used)} tokens, $reqs requests.\n")
-            if (p.limitsNote.isNotEmpty()) append("Free limits: ${p.limitsNote}\n")
-            append("\nModels: " + p.models.joinToString { it.name } + "\n")
-            Router.lastError[p.id]?.let { append("\nLast problem: $it") }
-        }
+        val sh = Sheet(act, u, p.name)
+        val head = u.hbox().apply { gravity = Gravity.CENTER; setPadding(0, u.dp(4), 0, u.dp(12)) }
+        head.addView(ProviderLogo.badge(u, act, p, 56), LinearLayout.LayoutParams(u.dp(56), u.dp(56)))
+        sh.body.addView(head)
+        val g = u.group(sh.body, first = true, footer = p.limitsNote.ifEmpty { null })
+        g.add(u.cell("Today", value = "${compact(used)} tokens, $reqs requests"))
+        if (p.tokensPerDay > 0) g.add(u.cell("Free a day", value = "about ${compact(p.tokensPerDay)}"))
+        Router.lastError[p.id]?.let { g.add(u.cell("Last problem", it)) }
+        if (p.noKey) g.add(u.cell("Sign-up", value = "None needed"))
+        val mg = u.group(sh.body, "Models")
+        p.models.forEach { m -> mg.add(u.cell(m.name, value = if (m.context >= 1000) "${m.context / 1000}K" else "")) }
+        val ag = u.group(sh.body)
         val on = Router.isOn(act, p.id)
-        AlertDialog.Builder(act).setTitle(p.name).setMessage(msg)
-            .setPositiveButton("Try this one first") { _, _ -> Router.tryFirst(act, p.id); sig = ""; refresh(); toast("${p.name} goes first now") }
-            .setNeutralButton(if (on) "Pause" else "Resume") { _, _ -> Router.setOn(act, p.id, !on); sig = ""; refresh() }
-            .setNegativeButton("Key…") { _, _ ->
-                AlertDialog.Builder(act).setTitle(p.name).setItems(arrayOf("Replace key", "Remove")) { _, w ->
-                    if (w == 0) keySheet(p, null)
-                    else AlertDialog.Builder(act).setMessage("Remove ${p.name}? The key is deleted from this phone.")
-                        .setPositiveButton("Remove") { _, _ -> Router.setKey(act, p.id, null); sig = ""; refresh() }.setNegativeButton("Cancel", null).show()
-                }.show()
-            }.show()
+        ag.add(u.cell("Try this one first", titleColor = Ui.BLUE) { Router.tryFirst(act, p.id); sig = ""; meshSig = ""; refresh(); sh.dismiss(); toast("${p.name} goes first now") })
+        ag.add(u.cell(if (on || !Router.cloudOn(act)) "Pause" else "Resume", titleColor = Ui.BLUE) { Router.setOn(act, p.id, !on); sig = ""; meshSig = ""; refresh(); sh.dismiss() })
+        if (!p.noKey) {
+            ag.add(u.cell("Unlock again", titleColor = Ui.BLUE) { sh.dismiss(); unlock.show(p, chain = false) })
+            ag.add(u.cell("Remove", titleColor = Ui.RED) {
+                AlertDialog.Builder(act).setMessage("Remove ${p.name}? Its access is deleted from this phone.")
+                    .setPositiveButton("Remove") { _, _ -> Router.setKey(act, p.id, null); sig = ""; meshSig = ""; refresh(); sh.dismiss() }.setNegativeButton("Cancel", null).show()
+            })
+        }
+        sh.show()
     }
 
-    private fun pickProvider() {
-        val list = Router.providers(act).filter { !Router.hasKey(act, it.id) }
-        AlertDialog.Builder(act).setTitle("Add a free provider").setItems(list.map { it.name }.toTypedArray()) { _, i -> keySheet(list[i], null) }.show()
-    }
+    // ---------- sharing ----------
 
-    /** Three keys in about two minutes: the providers the catalog marks as quickest to sign up for. */
-    fun quickSetup() {
-        val ids = Router.quickSetup.ifEmpty { Router.providers(act).take(3).map { it.id } }
-        val list = ids.mapNotNull { Router.byId(act, it) }.filter { !Router.hasKey(act, it.id) }
-        if (list.isEmpty()) { done(); return }
-        AlertDialog.Builder(act).setTitle("${list.size} free keys, about two minutes")
-            .setMessage("Each provider gives you a free key. You sign up in the browser, copy the key and paste it here once. Nothing to install on your computer.")
-            .setPositiveButton("Start") { _, _ -> stepThrough(list, 0) }.setNegativeButton("Not now", null).show()
-    }
-
-    private fun stepThrough(list: List<Router.Provider>, i: Int) {
-        if (i >= list.size) { done(); return }
-        keySheet(list[i], { stepThrough(list, i + 1) }, "${i + 1} of ${list.size}")
-    }
-
-    private fun done() {
-        val perDay = Router.freePerDay(act)
-        if (perDay <= 0) return
-        AlertDialog.Builder(act).setTitle("${compact(perDay)} free tokens a day")
-            .setMessage("From a phone on a charger. Point any OpenAI-compatible app at ${baseUrl()} with your key and model \"auto\", or pair CastCode.")
-            .setPositiveButton("Share") { _, _ -> share(perDay) }
-            .setNeutralButton("Copy address") { _, _ -> copy("Address", baseUrl()) }
-            .setNegativeButton("Done", null).show()
-    }
-
-    /** A black card with the number on it, for the share sheet. No key or address on it. */
-    private fun share(perDay: Long) {
-        val w = 1080; val h = 1350
-        val bmp = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        val c = Canvas(bmp); c.drawColor(Color.BLACK)
-        val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { textAlign = Paint.Align.CENTER; color = Color.WHITE }
-        p.typeface = u.weight(800); p.textSize = 260f; c.drawText(compact(perDay), w / 2f, 600f, p)
-        p.typeface = u.weight(500); p.textSize = 64f; p.color = Color.parseColor("#AEAEB2"); c.drawText("free AI tokens a day", w / 2f, 720f, p)
-        p.textSize = 48f; c.drawText("from an old phone on a charger", w / 2f, 800f, p)
-        var x = 140f
-        val act2 = Router.active(act)
-        val seg = (w - 280f) / act2.size.coerceAtLeast(1)
-        act2.forEach { pr -> p.color = color(pr); c.drawRoundRect(RectF(x + 6, 900f, x + seg - 6, 924f), 12f, 12f, p); x += seg }
-        p.color = Color.WHITE; p.typeface = u.weight(700); p.textSize = 56f; c.drawText("TokenCast", w / 2f, 1180f, p)
-        p.color = Color.parseColor("#8E8E93"); p.typeface = u.weight(400); p.textSize = 38f; c.drawText("github.com/izevo/tokencast", w / 2f, 1240f, p)
-        runCatching {
-            val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "tokencast-${System.currentTimeMillis()}.png"); put(MediaStore.Images.Media.MIME_TYPE, "image/png") }
-            val uri = act.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
-            act.contentResolver.openOutputStream(uri)!!.use { bmp.compress(Bitmap.CompressFormat.PNG, 100, it) }
-            act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
-                .putExtra(Intent.EXTRA_TEXT, "My old phone serves ${compact(perDay)} free AI tokens a day. github.com/izevo/tokencast")
-                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
-        }.onFailure { toast("Could not make the picture: ${it.message}") }
+    /** The share card: the mesh as it stands and today's real routed total (or the daily capacity under 1,000). */
+    private fun share() {
+        val today = Router.routedToday(act)
+        val active = Router.active(act)
+        val bmp = if (today >= 1000) mesh.card(compact(today), "tokens routed today", "${active.size} ${if (active.size == 1) "provider" else "providers"} · one phone · one key")
+        else {
+            val cap = Router.capacityPerDay(act)
+            mesh.card(compact(cap), "free tokens a day, estimated", "${Router.providers(act).size} providers · one phone · one key")
+        }
+        // PNG compression and the MediaStore write take a few hundred ms: off the main thread.
+        io.execute {
+            runCatching {
+                val values = ContentValues().apply { put(MediaStore.Images.Media.DISPLAY_NAME, "tokencast-${System.currentTimeMillis()}.png"); put(MediaStore.Images.Media.MIME_TYPE, "image/png") }
+                val uri = act.contentResolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)!!
+                act.contentResolver.openOutputStream(uri)!!.use { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, it) }
+                uri
+            }.let { r -> act.runOnUiThread {
+                r.onSuccess { uri ->
+                    act.startActivity(Intent.createChooser(Intent(Intent.ACTION_SEND).setType("image/png").putExtra(Intent.EXTRA_STREAM, uri)
+                        .putExtra(Intent.EXTRA_TEXT, "Free AI tokens, routed by an old phone. github.com/izevo/tokencast")
+                        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION), "Share"))
+                }.onFailure { toast("Could not make the picture: ${it.message}") }
+            } }
+        }
     }
 
     // ---------- helpers ----------
 
-    private fun color(p: Router.Provider) = runCatching { Color.parseColor(p.color) }.getOrDefault(Ui.SUB)
     private fun toast(s: String) = android.widget.Toast.makeText(act, s, android.widget.Toast.LENGTH_LONG).show()
     private fun hhmm(t: Long) = java.text.SimpleDateFormat("HH:mm", java.util.Locale.getDefault()).format(java.util.Date(t))
+    private fun dayMonth(iso: String) = runCatching {
+        java.text.SimpleDateFormat("d MMM", java.util.Locale.getDefault()).format(java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(iso)!!)
+    }.getOrDefault(iso)
 
     companion object {
         fun compact(n: Long) = when {
@@ -396,12 +441,27 @@ class RouterView(
     }
 }
 
+/** "This phone" in lists: the TokenCast mark on a dark squircle. */
+class PhoneMark(ctx: Context) : View(ctx) {
+    private val p = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL_AND_STROKE; strokeJoin = Paint.Join.ROUND }
+    private val path = android.graphics.Path(); private val tok = android.graphics.Path()
+    override fun onSizeChanged(w: Int, h: Int, ow: Int, oh: Int) {
+        path.reset(); tok.reset()
+        val s = w * 0.68f / 404f; val ox = w / 2f - 256f * s; val oy = h / 2f - 255f * s
+        fun poly(t: android.graphics.Path, vararg v: Float) { t.moveTo(ox + v[0] * s, oy + v[1] * s); var i = 2; while (i < v.size) { t.lineTo(ox + v[i] * s, oy + v[i + 1] * s); i += 2 }; t.close() }
+        poly(path, 146f, 100f, 448f, 100f, 394f, 186f, 92f, 186f); poly(path, 176f, 230f, 272f, 230f, 160f, 410f, 64f, 410f); poly(path, 320f, 230f, 404f, 230f, 360f, 300f, 276f, 300f)
+        poly(tok, 249f, 344f, 317f, 344f, 276f, 410f, 208f, 410f)
+        p.strokeWidth = 20f * s
+    }
+    override fun onDraw(c: Canvas) { p.color = Ui.BLUE; c.drawPath(path, p); p.color = Ui.EMERALD; c.drawPath(tok, p) }
+}
+
 /** One rounded bar split into coloured segments: each provider's quota left (or used, when [invert]). */
 class QuotaBar(ctx: Context) : View(ctx) {
     private var parts: List<Triple<Int, Long, Long>> = emptyList()
     var invert = false
     private val paint = Paint(Paint.ANTI_ALIAS_FLAG)
-    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#2C2C2E") }
+    private val track = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#3A3A3C") }
 
     /** (colour, used, limit) per provider. */
     fun set(p: List<Triple<Int, Long, Long>>) { if (p != parts) { parts = p; invalidate() } }
@@ -425,3 +485,4 @@ class QuotaBar(ctx: Context) : View(ctx) {
         c.restore()
     }
 }
+

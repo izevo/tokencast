@@ -45,7 +45,16 @@ class ServerService : Service() {
         @Volatile var status = "Stopped"
         @Volatile var running = false        // llama-server process exists
         @Volatile var ready = false          // llama-server is answering
-        @Volatile var busy = false
+        /**
+         * Something is being served right now: a request in flight through the router on :8080 (API clients, CastCode,
+         * the bridge, the tunnel, the in-app chat), or llama-server reported a busy slot in the last few seconds (the
+         * app samples /slots every second while it is open, which also covers its own speed test on :8081).
+         * Boost, AutoTune and the updater all go by this.
+         */
+        val busy: Boolean get() = RouterServer.inflight.get() > 0 || System.currentTimeMillis() - slotsBusyAt < 3_000
+        @Volatile private var slotsBusyAt = 0L
+        /** Called with each /slots sample. */
+        fun slotsBusy(b: Boolean) { if (b) slotsBusyAt = System.currentTimeMillis() }
         @Volatile var pid = -1
         @Volatile var startedAt = 0L         // this server process
         @Volatile var serviceSince = 0L      // this always-on session
@@ -112,8 +121,10 @@ class ServerService : Service() {
         if (serviceSince == 0L) serviceSince = System.currentTimeMillis()
         acquireLocks()
         runCatching { RouterServer.start(this, prefs.lan) }.onFailure { lastProblem = "Router could not start: ${it.message}"; addLog("tokencast: $lastProblem") }
+        runCatching { Discovery.start(this) }
         Thread({ Router.refresh(this) }, "tc-catalog").start()
         Bridge.start(prefs)
+        runCatching { Tunnel.resume(this) }
         if (supervisor?.isAlive != true) {
             restartNow = false
             supervisor = Thread({ supervise() }, "tc-supervisor").apply { start() }
@@ -131,18 +142,21 @@ class ServerService : Service() {
 
     override fun onDestroy() {
         if (prefs.wantRunning && !stopping) { addLog("tokencast: service destroyed by system; scheduling revive"); scheduleRevive(5_000) }
+        AutoTune.cancel()
         killProc(); releaseLocks(); alive = false
-        RouterServer.stop()
+        RouterServer.stop(); runCatching { Discovery.stop() }
         super.onDestroy()
     }
 
     private fun shutdown() {
         stopping = true
         Bridge.stop()
-        RouterServer.stop()
+        runCatching { Tunnel.pause() } // keeps the user's choice; resume() brings it back with the server
+        AutoTune.cancel()
+        RouterServer.stop(); runCatching { Discovery.stop() }
         supervisor?.interrupt(); supervisor = null
-        killProc(); releaseLocks()
-        alive = false; running = false; ready = false; busy = false; pid = -1
+        killProc(); releaseLocks(); Boost.stop()
+        alive = false; running = false; ready = false; slotsBusyAt = 0L; pid = -1
         status = "Stopped"; serviceSince = 0L
         if (Build.VERSION.SDK_INT >= 24) stopForeground(STOP_FOREGROUND_REMOVE) else @Suppress("DEPRECATION") stopForeground(true)
         stopSelf()
@@ -170,6 +184,7 @@ class ServerService : Service() {
         if (i.hasExtra("spec")) prefs.spec = i.getBooleanExtra("spec", prefs.spec)
         if (i.hasExtra("lan")) prefs.lan = i.getBooleanExtra("lan", prefs.lan)
         if (i.hasExtra("pin")) prefs.pinBigCores = i.getBooleanExtra("pin", prefs.pinBigCores)
+        if (i.hasExtra("extra")) prefs.extraArgs = i.getStringExtra("extra") ?: ""
         if (i.hasExtra("kvq8")) prefs.kvQ8 = i.getBooleanExtra("kvq8", prefs.kvQ8)
     }
 
@@ -214,7 +229,8 @@ class ServerService : Service() {
             "-a", model.id,
             "--host", "127.0.0.1", // the router on :8080 is the public door
             "--port", Prefs.LLAMA_PORT.toString(),
-            "--api-key", prefs.apiKey,
+            // From a 0600 file, not the command line, where any process could read it from /proc/<pid>/cmdline.
+            "--api-key-file", keyFile().path,
             "-t", prefs.threads.toString(),
             "-tb", prefs.batchThreads.toString(),
             "-c", prefs.ctx.toString(),
@@ -226,9 +242,11 @@ class ServerService : Service() {
         )
         if (cpuMask.isNotEmpty()) args += listOf("-C", cpuMask, "--cpu-strict", "1")
         if (prefs.spec) args += listOf("--spec-type", "ngram-mod")
+        // Advanced: extra llama-server flags (set by adb: --es extra "--poll 100"), for tuning on a new phone.
+        prefs.extraArgs.trim().takeIf { it.isNotEmpty() }?.let { args += it.split(Regex("\\s+")) }
 
         addLog("$ llama-server " + args.drop(1).joinToString(" ").replace(prefs.apiKey, "sk-tc-…"))
-        modelId = model.id; ready = false; running = true; busy = false
+        modelId = model.id; ready = false; running = true
         status = "Loading ${model.name}…"; updateNote(status)
         startedAt = System.currentTimeMillis(); loadMs = 0
 
@@ -238,17 +256,20 @@ class ServerService : Service() {
         proc = pr
         pid = Regex("pid=(\\d+)").find(pr.toString())?.groupValues?.get(1)?.toInt() ?: -1
         File(filesDir, "server.pid").writeText(pid.toString())
+        Boost.start(this, pid)
 
         val reader = Thread({ readOutput(pr) }, "tc-log").apply { start() }
         val watchdog = Thread({ watch(pr) }, "tc-watchdog").apply { start() }
         val code = try { pr.waitFor() } finally {
+            // Also when shutdown() interrupts us: Boost must not outlive the server it boosts, nor the bench.
+            Boost.stop(); AutoTune.cancel()
             watchdog.interrupt()
-            if (pr.isAlive) { pr.destroy(); Thread.sleep(1500); if (pr.isAlive) pr.destroyForcibly() }
+            if (pr.isAlive) { pr.destroy(); runCatching { Thread.sleep(1500) }; if (pr.isAlive) pr.destroyForcibly() }
         }
         reader.join(2000)
         if (proc === pr) proc = null
         prefs.servingMs = prefs.servingMs + (System.currentTimeMillis() - startedAt)
-        running = false; ready = false; busy = false; pid = -1
+        running = false; ready = false; pid = -1
         File(filesDir, "server.pid").delete()
         return code
     }
@@ -288,6 +309,17 @@ class ServerService : Service() {
                     ready = true; loadMs = System.currentTimeMillis() - startedAt
                     status = "Running"; lastProblem = ""
                     model?.let { updateNote(noteText(it)) }
+                    // First run of this model on this phone: time the thread layouts once, restart if a faster one wins.
+                    if (model != null && !AutoTune.tunedFor(this, model.id) && prefs.extraArgs.isBlank() && AutoTune.powerOk(this)) Thread({
+                        try { Thread.sleep(3000) } catch (_: InterruptedException) { return@Thread }
+                        if (busy || !prefs.wantRunning || stopping) return@Thread
+                        val before = prefs.threads to prefs.pinBigCores
+                        val pick = AutoTune.run(this, model)
+                        if (pick != null && (pick.threads to pick.pin) != before && prefs.wantRunning) {
+                            addLog("tokencast: tuned for this phone: ${pick.threads} threads${if (pick.pin) " on the fast cores" else ""}, %.0f tok/s; restarting".format(pick.tps))
+                            start(this)
+                        }
+                    }, "tc-tune").start()
                 } else if (System.currentTimeMillis() - startedAt > 180_000) {
                     addLog("tokencast: model load took over 3 min; restarting"); pr.destroy(); return
                 }
@@ -302,6 +334,18 @@ class ServerService : Service() {
                 if (++tick % 3 == 0 && model != null) updateNote(noteText(model))
             }
         } catch (_: InterruptedException) {}
+    }
+
+    /** llama-server's key, in a file only this app can read (mode 0600), rewritten on every launch. */
+    private fun keyFile(): File {
+        val f = File(filesDir, "llama.key")
+        val tmp = File(filesDir, "llama.key.tmp")
+        tmp.delete(); tmp.createNewFile()
+        runCatching { android.system.Os.chmod(tmp.path, "600".toInt(8)) }
+        tmp.writeText(prefs.apiKey + "\n")
+        if (!tmp.renameTo(f)) { f.writeText(prefs.apiKey + "\n"); tmp.delete() }
+        runCatching { android.system.Os.chmod(f.path, "600".toInt(8)) }
+        return f
     }
 
     private fun health(): Boolean = runCatching {

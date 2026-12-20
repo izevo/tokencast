@@ -11,11 +11,11 @@ import android.os.Build
 import android.view.View
 
 /**
- * The hero: a living orb drawn by a GPU shader (AGSL, Android 13+).
- *  Off      – small, dim, grey glass, almost still.
- *  Loading  – warm light gathering and circling.
- *  Ready    – slow cool breathing.
- *  Writing  – the Apple Intelligence palette swirls; speed and brightness follow tokens/sec.
+ * The Core's plasma: a living orb drawn by a GPU shader (AGSL, Android 13+), inside CoreView's bezel.
+ *  Off      – small, dim, grey, almost still.
+ *  Loading  – emerald gathering from the rim (EMBER).
+ *  Ready    – slow emerald breathing (REIGN).
+ *  Writing  – emerald surge; speed and brightness follow tokens/sec (SURGE, blue streaks for cloud).
  * Every parameter moves on a spring, so state changes morph instead of switching.
  */
 class OrbView(ctx: Context) : View(ctx) {
@@ -46,13 +46,16 @@ class OrbView(ctx: Context) : View(ctx) {
 
     init { setPalette(GREY); System.arraycopy(target, 0, cols, 0, 12) }
 
+    /** Writing for a cloud provider: emerald base with blue streaks. */
+    var cloud = false
+
     fun set(m: Mode, tps: Double?) {
         val speed = ((tps ?: 0.0) / 40.0).toFloat().coerceIn(0f, 1.2f)
         when (m) {
             Mode.OFF -> { sEnergy.to(0.04f); sSize.to(0.62f); sBright.to(0.28f); sMix.to(0f); setPalette(GREY) }
-            Mode.LOADING -> { sEnergy.to(0.55f); sSize.to(0.8f); sBright.to(0.8f); sMix.to(1f); setPalette(WARM) }
-            Mode.READY -> { sEnergy.to(0.14f); sSize.to(0.86f); sBright.to(0.72f); sMix.to(1f); setPalette(COOL) }
-            Mode.WRITING -> { sEnergy.to(0.35f + 0.65f * speed); sSize.to(0.9f + 0.08f * speed.coerceAtMost(1f)); sBright.to(1.0f); sMix.to(1f); setPalette(INTELLIGENCE) }
+            Mode.LOADING -> { sEnergy.to(0.55f); sSize.to(0.8f); sBright.to(0.8f); sMix.to(1f); setPalette(EMBER) }
+            Mode.READY -> { sEnergy.to(0.14f); sSize.to(0.86f); sBright.to(0.72f); sMix.to(1f); setPalette(REIGN) }
+            Mode.WRITING -> { sEnergy.to(0.35f + 0.65f * speed); sSize.to(0.9f + 0.08f * speed.coerceAtMost(1f)); sBright.to(1.0f); sMix.to(1f); setPalette(if (cloud) SURGE_CLOUD else SURGE) }
             Mode.PROBLEM -> { sEnergy.to(0.2f); sSize.to(0.78f); sBright.to(0.7f); sMix.to(1f); setPalette(RED) }
         }
         if (m != mode && !(mode == Mode.READY && m == Mode.WRITING) && !(mode == Mode.WRITING && m == Mode.READY)) waveStart = (System.nanoTime() - t0) / 1e9f
@@ -72,12 +75,13 @@ class OrbView(ctx: Context) : View(ctx) {
 
     override fun onDraw(c: Canvas) {
         val now = System.nanoTime()
-        val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceAtMost(0.05f)
+        val dt = if (lastFrame == 0L) 0f else ((now - lastFrame) / 1e9f).coerceAtMost(0.1f)
         lastFrame = now
         phase += dt * (0.25f + energy * 2.2f)
         // colours drift toward their targets (about 0.6 s)
         val k = (dt * 3.5f).coerceAtMost(1f)
-        for (i in 0 until 12) cols[i] += (target[i] - cols[i]) * k
+        drift = 0f
+        for (i in 0 until 12) { cols[i] += (target[i] - cols[i]) * k; drift = maxOf(drift, kotlin.math.abs(target[i] - cols[i])) }
 
         val w = width.toFloat(); val h = height.toFloat()
         val r = minOf(w, h) * radiusFrac * size
@@ -97,20 +101,56 @@ class OrbView(ctx: Context) : View(ctx) {
             paint.shader = sh
             c.drawRect(0f, 0f, w, h, paint)
         } else {
-            // Android 12 and older: a soft radial glow
+            // Android 12 and older: a soft radial glow. One gradient of unit size, rebuilt only when the colour
+            // changes; size and position come from its matrix.
             val col = Color.rgb((cols[0] * 255).toInt(), (cols[1] * 255).toInt(), (cols[2] * 255).toInt())
-            val pr = r * (1f + 0.04f * kotlin.math.sin(phase * 3f))
-            fallback.shader = RadialGradient(w / 2, h / 2, pr * 1.8f, intArrayOf(col, Color.argb(60, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT), floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP)
-            c.drawCircle(w / 2, h / 2, pr * 1.8f, fallback)
+            val pr = r * (1f + 0.04f * kotlin.math.sin(phase * 3f)) * 1.8f
+            val g = fbShader?.takeIf { fbColor == col } ?: RadialGradient(0f, 0f, 100f, intArrayOf(col, Color.argb(60, Color.red(col), Color.green(col), Color.blue(col)), Color.TRANSPARENT),
+                floatArrayOf(0f, 0.55f, 1f), Shader.TileMode.CLAMP).also { fbShader = it; fbColor = col; fallback.shader = it }
+            fbMatrix.setScale(pr / 100f, pr / 100f); fbMatrix.postTranslate(w / 2, h / 2); g.setLocalMatrix(fbMatrix)
+            c.drawCircle(w / 2, h / 2, pr, fallback)
         }
-        if (isShown && android.animation.ValueAnimator.areAnimatorsEnabled()) postInvalidateOnAnimation()
+        scheduleNext()
+    }
+
+    // ---------------- frame pacing ----------------
+    // Full frame rate only while something changes (a state morph, colours drifting, the ripple, loading or writing).
+    // At rest: READY breathes at about 24 fps, OFF and PROBLEM at about 12. Nothing while hidden, dimmed (desk mode)
+    // or with animations off.
+
+    private var drift = 0f
+    private var fbShader: RadialGradient? = null
+    private var fbColor = 0
+    private val fbMatrix = android.graphics.Matrix()
+    private val nextFrame = Runnable { invalidate() }
+    private val wake: () -> Unit = { lastFrame = 0L; invalidate() }
+
+    private fun scheduleNext() {
+        removeCallbacks(nextFrame)
+        if (!isShown || windowVisibility != VISIBLE || Motion.still) { lastFrame = 0L; return }
+        val wave = (System.nanoTime() - t0) / 1e9f - waveStart
+        val changing = sEnergy.isRunning || sSize.isRunning || sBright.isRunning || sMix.isRunning || drift > 0.004f || wave < 1.3f ||
+            mode == Mode.WRITING || mode == Mode.LOADING
+        when {
+            changing -> postInvalidateOnAnimation()
+            mode == Mode.READY -> postDelayed(nextFrame, 41)
+            else -> postDelayed(nextFrame, 83)
+        }
     }
 
     override fun onVisibilityChanged(v: View, visibility: Int) { super.onVisibilityChanged(v, visibility); lastFrame = 0L; invalidate() }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); lastFrame = 0L; if (visibility == VISIBLE) invalidate() else removeCallbacks(nextFrame) }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Motion.onDimmed(wake) }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); Motion.offDimmed(wake); removeCallbacks(nextFrame) }
 
     companion object {
         private fun pal(vararg hex: String) = hex.map { Color.parseColor(it) }.toIntArray()
         // Apple Intelligence glow stops, as used by public SwiftUI recreations
+        // Sovereign palettes: starting, ready, writing (phone), writing (cloud)
+        val EMBER = pal("#0B6B45", "#19E28C", "#B8FFE0", "#0A84FF")
+        val REIGN = pal("#062A1C", "#0B6B45", "#19E28C", "#0E3B2A")
+        val SURGE = pal("#19E28C", "#7CFFCB", "#0A84FF", "#0B6B45")
+        val SURGE_CLOUD = pal("#19E28C", "#0A84FF", "#64D2FF", "#0B6B45")
         val INTELLIGENCE = pal("#BC82F3", "#F5B9EA", "#8D9FFF", "#FF6778")
         val COOL = pal("#0A84FF", "#64D2FF", "#5E5CE6", "#30D5C8")
         val WARM = pal("#FF9F0A", "#FFD60A", "#FF6B3D", "#FFF1C1")
@@ -183,10 +223,13 @@ half4 main(float2 fc) {
     float3 haloCol = mix(c1, c3, 0.5 + 0.5 * sin(ang * 2.0 + t));
     float glow = exp(-outside * (5.0 - 2.0 * energy)) * (0.16 + 0.40 * energy) * bright * smoothstep(0.93, 1.0, d);
     // starts at the orb edge, peaks at 1.06R, gone by about 1.45R: no dark gap between orb and corona
-    float corona = exp(-pow((d - 1.06) * 5.5, 2.0)) * smoothstep(0.93, 1.0, d) * (0.12 + 0.30 * energy) * bright * (0.7 + 0.3 * sin(ang + t * 1.3));
+    // (x * x, not pow(x, 2.0): pow is undefined for a negative base and turns into NaN on some GPUs)
+    float cx = (d - 1.06) * 5.5;
+    float corona = exp(-cx * cx) * smoothstep(0.93, 1.0, d) * (0.12 + 0.30 * energy) * bright * (0.7 + 0.3 * sin(ang + t * 1.3));
 
     // ripple: one soft wave that rolls outward when the state changes
-    float rip = (wave < 1.2) ? exp(-pow((d - wr) * 9.0, 2.0)) * (1.0 - wave / 1.2) * 0.45 : 0.0;
+    float rx = (d - wr) * 9.0;
+    float rip = (wave < 1.2) ? exp(-rx * rx) * (1.0 - wave / 1.2) * 0.45 : 0.0;
 
     // everything outside the orb fades to zero before the view edge, so the glow is never boxed in
     float2 m = min(fc, res - fc);

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- USB cable path -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:strokeColor="#FFFFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:fillColor="#00000000" android:pathData="M12,3v15M12,3l-2,3h4zM12,13l-4,-2.5V8M12,15.5l4,-2.5V10.5"/>
+    <path android:fillColor="#FFFFFFFF" android:pathData="M12,17.2a1.9,1.9 0,1 1,0 3.8a1.9,1.9 0,1 1,0 -3.8zM6.8,6.6h2.4v2.4h-2.4zM16,8.4a1.2,1.2 0,1 1,0 2.4a1.2,1.2 0,1 1,0 -2.4z"/>
+</vector>

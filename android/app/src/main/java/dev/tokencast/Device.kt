@@ -87,6 +87,12 @@ object Device {
             i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0)
     }
 
+    /** A USB cable is plugged in (power or data). Says nothing about whether a computer is using it. */
+    fun usbPlugged(ctx: Context): Boolean {
+        val i = ctx.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED)) ?: return false
+        return i.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) == BatteryManager.BATTERY_PLUGGED_USB
+    }
+
     fun batteryUnrestricted(ctx: Context) =
         (ctx.getSystemService(Context.POWER_SERVICE) as PowerManager).isIgnoringBatteryOptimizations(ctx.packageName)
 

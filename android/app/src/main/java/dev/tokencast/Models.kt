@@ -19,16 +19,30 @@ data class Model(
 
 object Models {
     private const val HF = "https://huggingface.co"
+    const val TINY = "Tiny, the fastest"
     const val FAST = "Fast, for any phone"
     const val BALANCED = "Balanced, 8 GB+ phones"
     const val FLAGSHIP = "Flagship, 12 GB+ phones"
     const val PRO = "Big, 16-24 GB phones"
-    val tiers = listOf(FAST, BALANCED, FLAGSHIP, PRO)
+    val tiers = listOf(TINY, FAST, BALANCED, FLAGSHIP, PRO)
+    /** The model a fresh install uses (not catalog.first(): the tiny models are listed first but are not the default). */
+    const val DEFAULT_ID = "qwen3-0.6b-turbo-q4_0"
+    const val GEMMA_TERMS = "Gemma is provided under and subject to the Gemma Terms of Use found at ai.google.dev/gemma/terms"
 
     // Speeds marked "measured" are from a Dimensity 920 (Realme 9 Pro+). Newer flagship chips are several times faster.
     val catalog = listOf(
-        Model("qwen3-0.6b-q4_0", "Qwen3 0.6B", "The fastest. Good for chat and quick tasks.",
-            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf", 382_156_480, speed = "measured 30 tok/s", minRam = 2, tier = FAST),
+        // Speeds: llama-bench on a Snapdragon 888 (OnePlus 9), 4 threads.
+        Model("gemma-3-270m-turbo-q4_0", "Gemma 3 270M Turbo", "Google's tiny model. Very fast; best for short, simple tasks.",
+            "https://github.com/izevo/tokencast/releases/download/models-v1/gemma-3-270m-turbo-q4_0.gguf", 157_524_960, speed = "about 125 tok/s on a Snapdragon 888 (benchmark)", minRam = 2, tier = TINY),
+        Model("smollm2-360m-turbo-q4_0", "SmolLM2 360M Turbo", "Hugging Face's small model. Fast, simple answers.",
+            "https://github.com/izevo/tokencast/releases/download/models-v1/smollm2-360m-turbo-q4_0.gguf", 205_525_792, speed = "about 84 tok/s on a Snapdragon 888 (benchmark)", minRam = 2, tier = TINY),
+        Model("smollm2-135m-turbo-q4_0", "SmolLM2 135M Turbo", "The smallest. Extremely fast, very simple answers.",
+            "https://github.com/izevo/tokencast/releases/download/models-v1/smollm2-135m-turbo-q4_0.gguf", 77_571_328, speed = "about 190 tok/s on a Snapdragon 888 (benchmark)", minRam = 1, tier = TINY),
+
+        Model("qwen3-0.6b-turbo-q4_0", "Qwen3 0.6B Turbo", "The fastest. Qwen3 0.6B repacked so every layer is 4-bit: about 17% faster, a little less precise.",
+            "https://github.com/izevo/tokencast/releases/download/models-v1/qwen3-0.6b-turbo-q4_0.gguf", 341_455_520, speed = "measured in the app: 52 tok/s on a Snapdragon 888, 93 tok/s total with 4 at once", minRam = 2, tier = FAST),
+        Model("qwen3-0.6b-q4_0", "Qwen3 0.6B", "Fast. Good for chat and quick tasks.",
+            "$HF/unsloth/Qwen3-0.6B-GGUF/resolve/main/Qwen3-0.6B-Q4_0.gguf", 382_156_480, speed = "measured 30 tok/s on a Dimensity 920", minRam = 2, tier = FAST),
         Model("qwen3.5-0.8b-q4_0", "Qwen3.5 0.8B", "Newer and smarter than Qwen3 0.6B, almost as fast.",
             "$HF/unsloth/Qwen3.5-0.8B-GGUF/resolve/main/Qwen3.5-0.8B-Q4_0.gguf", 507_154_688, minRam = 3, tier = FAST),
         Model("qwen3-0.6b-q8_0", "Qwen3 0.6B (Q8)", "Same model, more precise answers.",
@@ -42,14 +56,14 @@ object Models {
         Model("qwen3-1.7b-q4_0", "Qwen3 1.7B", "Noticeably smarter, still quick.",
             "$HF/unsloth/Qwen3-1.7B-GGUF/resolve/main/Qwen3-1.7B-Q4_0.gguf", 1_056_782_912, minRam = 6, tier = FAST),
         Model("mini-coder-1.7b-iq4_nl", "mini-coder 1.7B", "Tuned for coding agents that run shell commands.",
-            "$HF/sizzlebop/mini-coder-1.7b-IQ4_NL-GGUF/resolve/main/mini-coder-1.7b-iq4_nl-imat.gguf", 1_054_419_264, speed = "measured 9 tok/s", minRam = 6, tier = FAST),
+            "$HF/sizzlebop/mini-coder-1.7b-IQ4_NL-GGUF/resolve/main/mini-coder-1.7b-iq4_nl-imat.gguf", 1_054_419_264, speed = "measured 9 tok/s on a Dimensity 920", minRam = 6, tier = FAST),
         Model("qwen3.5-2b-q4_0", "Qwen3.5 2B", "Best small model for its size.",
             "$HF/unsloth/Qwen3.5-2B-GGUF/resolve/main/Qwen3.5-2B-Q4_0.gguf", 1_214_873_856, minRam = 6, tier = FAST),
 
         Model("qwen3-4b-2507-q4_0", "Qwen3 4B Instruct 2507", "Strong all-rounder. Answers right away, no long thinking.",
             "$HF/unsloth/Qwen3-4B-Instruct-2507-GGUF/resolve/main/Qwen3-4B-Instruct-2507-Q4_0.gguf", 2_375_773_280, minRam = 8, tier = BALANCED),
         Model("qwen3-4b-q4_0", "Qwen3 4B", "Thinks before answering. Good at reasoning.",
-            "$HF/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf", 2_375_773_472, speed = "about 5 tok/s", minRam = 8, tier = BALANCED),
+            "$HF/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_0.gguf", 2_375_773_472, speed = "about 5 tok/s on a Dimensity 920", minRam = 8, tier = BALANCED),
         Model("phi-4-mini-q4_k_m", "Phi-4 mini 3.8B", "Microsoft's small model. Good at maths and code.",
             "$HF/unsloth/Phi-4-mini-instruct-GGUF/resolve/main/Phi-4-mini-instruct-Q4_K_M.gguf", 2_491_874_272, minRam = 8, tier = BALANCED),
         Model("qwen3.5-4b-q4_0", "Qwen3.5 4B", "Newest 4B. Smart and still phone-sized.",

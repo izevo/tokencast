@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- cohere.com/logo_mobile_dark.svg. Brand mark of its owner; used to identify the provider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+        android:pathData="M7.88 14.289C8.51 14.289 9.763 14.254 11.495 13.523C13.514 12.67 17.53 11.124 20.427 9.535C22.453 8.423 23.341 6.954 23.341 4.974C23.342 2.227 21.17 0 18.49 0L7.264 0C3.416 0 0.296 3.199 0.296 7.145C0.296 11.091 3.217 14.289 7.88 14.289Z"/>
+    <path android:fillColor="@android:color/white" android:fillType="evenOdd"
+        android:pathData="M9.779 19.212C9.779 17.278 10.914 15.534 12.657 14.793L16.192 13.289C19.768 11.767 23.704 14.461 23.704 18.431C23.704 21.507 21.272 24 18.272 23.999L14.445 23.998C11.867 23.997 9.779 21.855 9.779 19.212Z"/>
+    <path android:fillColor="@android:color/white"
+        android:pathData="M4.313 15.229L4.313 15.229C2.095 15.229 0.296 17.073 0.296 19.348L0.296 19.881C0.296 22.156 2.095 24 4.313 24L4.313 24C6.532 24 8.33 22.156 8.33 19.881L8.33 19.348C8.33 17.073 6.532 15.229 4.313 15.229Z"/>
+</vector>

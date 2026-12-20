@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- together.ai header logo (mark only). Brand mark of its owner; used to identify the provider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white"
+        android:pathData="M23.197 3.828C21.54 0.966 17.871 -0.014 15.001 1.638C13.155 2.701 12.09 4.58 12.006 6.557L18.002 6.565L18.001 7.077L12.005 7.077C12.044 8.012 12.303 8.943 12.805 9.809C14.461 12.671 18.131 13.651 21.001 11.999C23.871 10.347 24.854 6.688 23.197 3.827L23.197 3.828Z"/>
+    <path android:fillColor="@android:color/white"
+        android:pathData="M0.803 3.826C-0.854 6.687 0.129 10.346 2.999 11.998C4.845 13.061 7.01 13.04 8.77 12.125L5.778 6.943L6.224 6.688L9.222 11.864C10.014 11.364 10.694 10.675 11.195 9.808C12.852 6.947 11.869 3.289 8.999 1.636C6.129 -0.016 2.459 0.965 0.803 3.826Z"/>
+    <path android:fillColor="@android:color/white"
+        android:pathData="M11.999 23.164C15.312 23.164 17.999 20.486 17.999 17.182C17.999 15.057 16.899 13.197 15.223 12.136L12.218 17.31L11.773 17.053L14.771 11.876C13.94 11.442 13.002 11.2 11.998 11.2C8.685 11.2 5.998 13.878 5.998 17.182C5.998 20.486 8.685 23.164 11.998 23.164L11.999 23.164Z"/>
+</vector>

@@ -34,7 +34,22 @@ object Router {
         val models: List<PModel>, val rpm: Int, val rpd: Int, val tpd: Long, val tokensPerDay: Long,
         val limitsNote: String, val privacyNote: String, val color: String, val headers: Map<String, String>,
         val blurb: String, val steps: String, val trains: String, val keyPrefix: String,
-    )
+        /** "key" (the user brings a free key) or "none" (no sign-up: live with no unlock, no Authorization header). */
+        val auth: String = "key",
+        /** Regex for the shape of this provider's keys; empty when unknown. Used only to recognise a copied key. */
+        val keyPattern: String = "",
+        /** The page where the user creates a key (falls back to signup_url). */
+        val keyUrl: String = "",
+        /** Short display name for tight spots (the mesh). */
+        val short: String = "",
+        /** Tried after every other cloud provider whatever the user's order (slow or volunteer-run). */
+        val tryLast: Boolean = false,
+    ) {
+        val noKey get() = auth == "none"
+        val label get() = short.ifEmpty { name.removePrefix("Google ").substringBefore(' ') }
+        val keyPage get() = keyUrl.ifEmpty { signupUrl }
+        val keyRegex: Regex? by lazy { keyPattern.takeIf { it.isNotEmpty() }?.let { runCatching { Regex(it) }.getOrNull() } }
+    }
     data class Hit(val at: Long, val provider: String, val model: String, val code: Int, val ms: Long, val tokens: Long, val fellBack: Boolean)
 
     @Volatile private var catalog: List<Provider> = emptyList()
@@ -68,37 +83,55 @@ object Router {
         quickSetup = o.optJSONArray("quick_setup")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList()
     }
 
+    /** Tolerant: a provider with a missing or odd field is skipped (or the field defaults); it never rejects the
+     *  whole catalog. Providers without a usable model are skipped too, so callers can rely on models being non-empty. */
     private fun parse(o: JSONObject): List<Provider> {
-        val a = o.getJSONArray("providers")
-        return (0 until a.length()).map { i ->
-            val p = a.getJSONObject(i); val l = p.optJSONObject("limits") ?: JSONObject()
-            val ms = p.getJSONArray("models"); val hs = p.optJSONObject("headers") ?: JSONObject()
-            Provider(
-                p.getString("id"), p.getString("name"), p.getString("base_url").trimEnd('/'), p.getString("signup_url"),
-                (0 until ms.length()).map { j -> ms.getJSONObject(j).let { m -> PModel(m.getString("id"), m.optString("name", m.getString("id")), m.optInt("context", 32768), m.optBoolean("tools", true)) } },
-                l.optInt("rpm", 0), l.optInt("rpd", 0), l.optLong("tpd", 0), p.optLong("tokens_per_day", 0),
-                l.optString("notes", ""), p.optString("privacy", ""), p.optString("color", "#8E8E93"),
-                hs.keys().asSequence().associateWith { hs.getString(it) },
-                p.optString("blurb"), p.optString("steps"), p.optString("trains", "unknown"), p.optString("key_prefix"),
-            )
-        }
+        val a = o.optJSONArray("providers") ?: return emptyList()
+        return (0 until a.length()).mapNotNull { i -> runCatching { provider(a.getJSONObject(i)) }.getOrNull() }
     }
 
-    /** Fetches the latest catalog from GitHub at most every 12 hours. Blocking; call off the main thread. */
-    fun refresh(ctx: Context, force: Boolean = false) {
+    private fun provider(p: JSONObject): Provider? {
+        val id = p.optString("id").trim(); val name = p.optString("name").trim(); val base = p.optString("base_url").trim().trimEnd('/')
+        if (id.isEmpty() || name.isEmpty() || !base.startsWith("https://")) return null
+        val l = p.optJSONObject("limits") ?: JSONObject()
+        val ms = p.optJSONArray("models") ?: JSONArray(); val hs = p.optJSONObject("headers") ?: JSONObject()
+        val models = (0 until ms.length()).mapNotNull { j ->
+            val m = ms.optJSONObject(j) ?: return@mapNotNull null
+            val mid = m.optString("id").trim().ifEmpty { return@mapNotNull null }
+            PModel(mid, m.optString("name").ifBlank { mid }, m.optInt("context", 32768).takeIf { it > 0 } ?: 32768, m.optBoolean("tools", true))
+        }
+        if (models.isEmpty()) return null
+        val headers = hs.keys().asSequence().mapNotNull { k -> hs.opt(k)?.takeIf { it != JSONObject.NULL }?.let { k to it.toString() } }.toMap()
+        return Provider(
+            id, name, base, p.optString("signup_url").ifBlank { p.optString("key_url") },
+            models,
+            l.optInt("rpm", 0), l.optInt("rpd", 0), l.optLong("tpd", 0), p.optLong("tokens_per_day", 0),
+            l.optString("notes", ""), p.optString("privacy", ""), p.optString("color", "#8E8E93"),
+            headers,
+            p.optString("blurb"), p.optString("steps"), p.optString("trains", "unknown"), p.optString("key_prefix"),
+            if (p.optString("auth") == "none") "none" else "key", p.optString("key_pattern"), p.optString("key_url"), p.optString("short"),
+            p.optBoolean("try_last", false),
+        )
+    }
+
+    /** Fetches the latest catalog from GitHub at most every [maxAgeMs] (12 hours by default; the Router tab asks for
+     *  1 hour when it opens). Blocking; call off the main thread. Returns true when a newer list was taken. */
+    fun refresh(ctx: Context, force: Boolean = false, maxAgeMs: Long = 12 * 3_600_000L): Boolean {
         val prefs = Prefs(ctx)
-        if (!force && System.currentTimeMillis() - prefs.catalogCheckedAt < 12 * 3_600_000L) return
+        if (!force && System.currentTimeMillis() - prefs.catalogCheckedAt < maxAgeMs) return false
+        var took = false
         runCatching {
             val c = URL(CATALOG_URL).openConnection() as HttpURLConnection
             c.connectTimeout = 8000; c.readTimeout = 15000; c.setRequestProperty("User-Agent", "tokencast-android")
             val text = c.inputStream.bufferedReader().use { it.readText() }
             val o = JSONObject(text)
-            val list = parse(o) // throws on a malformed catalog, keeping the old one
+            val list = parse(o) // a malformed file throws here (or parses empty), keeping the old one
             if (list.isNotEmpty() && o.optInt("version") > catalogVersion) {
-                cacheFile(ctx).writeText(text); use(o)
+                cacheFile(ctx).writeText(text); use(o); took = true
             }
             prefs.catalogCheckedAt = System.currentTimeMillis()
         }
+        return took
     }
 
     // ---------- keys (encrypted with the Android Keystore) ----------
@@ -125,12 +158,37 @@ object Router {
         byId(ctx, id)?.let { sp(ctx).edit().putString("url_$id", it.baseUrl).apply() }
     }
 
-    /** A catalog update moved a provider that already has a key: don't send the key until the user agrees. */
+    /**
+     * No-key providers' addresses, pinned in the app. Prompts go there with no account, so a catalog edit must never be
+     * able to move them silently: a different address, or a no-key provider this app does not know, stays off until
+     * the user confirms it (the same flow as a keyed provider whose address changed).
+     */
+    val NOKEY_PINS = mapOf(
+        "kilo" to "https://ai-gateway.kilo.ai/api/v1",
+        "aihorde" to "https://oai.aihorde.net/v1",
+    )
+
+    /** A catalog update moved a provider (or added an unknown no-key one): send nothing there until the user agrees. */
     fun urlChanged(ctx: Context, id: String): Boolean {
-        val saved = sp(ctx).getString("url_$id", null) ?: return false
-        return byId(ctx, id)?.baseUrl?.let { it != saved } ?: false
+        val p = byId(ctx, id) ?: return false
+        val saved = sp(ctx).getString("url_$id", null)
+            ?: (if (p.noKey) NOKEY_PINS[id] else null)
+            ?: return p.noKey // an unknown no-key provider waits for the user; a keyed one without a saved key never sends
+        return p.baseUrl != saved
     }
     fun acceptUrl(ctx: Context, id: String) { byId(ctx, id)?.let { sp(ctx).edit().putString("url_$id", it.baseUrl).apply() } }
+
+    /**
+     * No-key providers get no traffic at all (Chat, API, CastCode) until the user taps OK on the one-time notice on
+     * Home. Phone only (cloud off) still wins over this.
+     */
+    fun noKeyAcked(ctx: Context) = sp(ctx).getBoolean("nokey_ack", false)
+    fun ackNoKey(ctx: Context) = sp(ctx).edit().putBoolean("nokey_ack", true).putBoolean("nokey_notice", true).apply()
+    /** The notice was shown once (answered either way). */
+    fun noKeyNoticeSeen(ctx: Context) = sp(ctx).getBoolean("nokey_notice", false)
+    fun setNoKeyNoticeSeen(ctx: Context) = sp(ctx).edit().putBoolean("nokey_notice", true).apply()
+    /** No-key providers the notice is about: in the catalog, at the pinned address, not paused by the user. */
+    fun noKeyPending(ctx: Context) = providers(ctx).filter { it.noKey && !urlChanged(ctx, it.id) && sp(ctx).getBoolean("on_${it.id}", true) }
 
     fun key(ctx: Context, id: String): String? = keyCache[id] ?: runCatching {
         val blob = Base64.decode(sp(ctx).getString("k_$id", null) ?: return null, Base64.NO_WRAP)
@@ -139,17 +197,23 @@ object Router {
     }.getOrNull()
 
     fun hasKey(ctx: Context, id: String) = sp(ctx).contains("k_$id")
-    fun isOn(ctx: Context, id: String) = cloudOn(ctx) && hasKey(ctx, id) && sp(ctx).getBoolean("on_$id", true) && !urlChanged(ctx, id)
+    /** Usable without any action from the user: a no-key provider, or one the user added a key for. */
+    fun unlocked(ctx: Context, id: String) = hasKey(ctx, id) || byId(ctx, id)?.noKey == true
+    fun isOn(ctx: Context, id: String) = cloudOn(ctx) && unlocked(ctx, id) && sp(ctx).getBoolean("on_$id", true) && !urlChanged(ctx, id) &&
+        (byId(ctx, id)?.noKey != true || noKeyAcked(ctx))
     /** Master switch: off keeps every request on this phone. */
     fun cloudOn(ctx: Context) = sp(ctx).getBoolean("cloud", true)
     fun setCloudOn(ctx: Context, on: Boolean) = sp(ctx).edit().putBoolean("cloud", on).apply()
-    fun keyed(ctx: Context) = providers(ctx).filter { hasKey(ctx, it.id) }
+    /** Providers the router can use: keys the user added plus no-key providers. */
+    fun keyed(ctx: Context) = providers(ctx).filter { unlocked(ctx, it.id) }
+    /** Providers still waiting for a key. */
+    fun locked(ctx: Context) = providers(ctx).filter { !unlocked(ctx, it.id) }
     fun setOn(ctx: Context, id: String, on: Boolean) = sp(ctx).edit().putBoolean("on_$id", on).apply()
 
     /** Enabled providers in the user's order (catalog order for the rest). */
     fun active(ctx: Context): List<Provider> {
         val order = sp(ctx).getString("order", "")!!.split(',').filter { it.isNotEmpty() }
-        return providers(ctx).filter { isOn(ctx, it.id) }.sortedBy { order.indexOf(it.id).let { i -> if (i < 0) 1000 else i } }
+        return providers(ctx).filter { isOn(ctx, it.id) }.sortedBy { (if (it.tryLast) 10_000 else 0) + order.indexOf(it.id).let { i -> if (i < 0) 1000 else i } }
     }
     fun setOrder(ctx: Context, ids: List<String>) = sp(ctx).edit().putString("order", ids.joinToString(",")).apply()
     /** Moves one provider to the front of the order. */
@@ -175,7 +239,15 @@ object Router {
         val (r, t) = used(ctx, id)
         s.edit().putInt("r_$id", r + 1).putLong("t_$id", t + tokens).putLong("all_tokens", s.getLong("all_tokens", 0) + tokens).apply()
     }
+    /** Every token the router has counted since install, cloud and this phone together (not cloud alone). */
     fun allTimeTokens(ctx: Context) = sp(ctx).getLong("all_tokens", 0)
+    /** Tokens routed today: the sum of today's [record] totals, cloud and this phone. */
+    fun routedToday(ctx: Context): Long {
+        val s = sp(ctx); if (s.getString("day", "") != today()) return 0
+        return s.all.entries.filter { it.key.startsWith("t_") }.sumOf { (it.value as? Long) ?: 0L }
+    }
+    /** Every provider in the catalog with its key added: the most the router could give a day. */
+    fun capacityPerDay(ctx: Context): Long = providers(ctx).sumOf { it.tokensPerDay }
 
     /** Rough free tokens left today across active providers (catalog estimate minus what was used). */
     fun freeLeftToday(ctx: Context): Long = active(ctx).sumOf { p ->
@@ -207,9 +279,10 @@ object Router {
     fun test(p: Provider, key: String, base: String = p.baseUrl): String? = runCatching {
         val c = URL("$base/chat/completions").openConnection() as HttpURLConnection
         c.requestMethod = "POST"; c.doOutput = true; c.connectTimeout = 10_000; c.readTimeout = 45_000
-        c.setRequestProperty("Content-Type", "application/json"); c.setRequestProperty("Authorization", "Bearer $key")
+        c.setRequestProperty("Content-Type", "application/json")
+        if (!p.noKey && key.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $key")
         p.headers.forEach { (k, v) -> c.setRequestProperty(k, v) }
-        val body = JSONObject().put("model", p.models.first().id).put("max_tokens", 8)
+        val body = JSONObject().put("model", p.models.firstOrNull()?.id ?: return@runCatching "${p.name} lists no models").put("max_tokens", 8)
             .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", "Say OK")))
         c.outputStream.use { it.write(body.toString().toByteArray()) }
         val code = c.responseCode
@@ -225,7 +298,7 @@ object Router {
 
     private fun modelsCheck(base: String, key: String, p: Provider): String? {
         val c = URL("$base/models").openConnection() as HttpURLConnection
-        c.connectTimeout = 10_000; c.readTimeout = 20_000; c.setRequestProperty("Authorization", "Bearer $key")
+        c.connectTimeout = 10_000; c.readTimeout = 20_000; if (!p.noKey && key.isNotEmpty()) c.setRequestProperty("Authorization", "Bearer $key")
         return when (val code = c.responseCode) { in 200..299 -> null; 401, 403 -> "Key rejected. Check that you copied the whole key."; else -> "${p.name} said $code" }
     }
 }

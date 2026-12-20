@@ -8,8 +8,7 @@ import android.os.Build
 import android.view.View
 
 /**
- * Apple Intelligence-style glow around the screen edge while the model writes.
- * Palette from the public SwiftUI recreations (#BC82F3 #F5B9EA #8D9FFF #FF6778 #FFBA71 #C686FF);
+ * Emerald glow around the screen edge while the model writes (tokens landing), with a blue thread for traffic;
  * the colours travel around the edge and the glow thickens with tokens/sec.
  * Drawn by one GPU shader; does nothing on Android 12 and older.
  */
@@ -48,8 +47,14 @@ class EdgeGlow(ctx: Context) : View(ctx) {
         sh.setFloatUniform("dp", d)
         paint.shader = sh
         c.drawRect(0f, 0f, width.toFloat(), height.toFloat(), paint)
-        postInvalidateOnAnimation()
+        // Moves only while the model writes (level > 0); holds still when dimmed (desk mode) or animations are off.
+        if (Motion.still || windowVisibility != VISIBLE) last = 0L else postInvalidateOnAnimation()
     }
+
+    private val wake: () -> Unit = { last = 0L; invalidate() }
+    override fun onAttachedToWindow() { super.onAttachedToWindow(); Motion.onDimmed(wake) }
+    override fun onDetachedFromWindow() { super.onDetachedFromWindow(); Motion.offDimmed(wake) }
+    override fun onWindowVisibilityChanged(visibility: Int) { super.onWindowVisibilityChanged(visibility); last = 0L; if (visibility == VISIBLE) invalidate() }
 
     companion object {
         private const val SRC = """
@@ -61,12 +66,12 @@ uniform float dp;
 
 float3 pal(float x) {
     // six stops around the edge, looping
-    float3 c0 = float3(0.737, 0.510, 0.953);  // BC82F3
-    float3 c1 = float3(0.961, 0.725, 0.918);  // F5B9EA
-    float3 c2 = float3(0.553, 0.624, 1.000);  // 8D9FFF
-    float3 c3 = float3(1.000, 0.404, 0.471);  // FF6778
-    float3 c4 = float3(1.000, 0.729, 0.443);  // FFBA71
-    float3 c5 = float3(0.776, 0.525, 1.000);  // C686FF
+    float3 c0 = float3(0.098, 0.886, 0.549);  // 19E28C emerald
+    float3 c1 = float3(0.486, 1.000, 0.796);  // 7CFFCB
+    float3 c2 = float3(0.043, 0.420, 0.271);  // 0B6B45 emerald deep
+    float3 c3 = float3(0.039, 0.518, 1.000);  // 0A84FF blue
+    float3 c4 = float3(0.098, 0.886, 0.549);  // 19E28C
+    float3 c5 = float3(0.722, 1.000, 0.878);  // B8FFE0
     float f = fract(x) * 6.0;
     float i = floor(f); float k = smoothstep(0.0, 1.0, f - i);
     float3 a = i < 1.0 ? c0 : i < 2.0 ? c1 : i < 3.0 ? c2 : i < 4.0 ? c3 : i < 5.0 ? c4 : c5;

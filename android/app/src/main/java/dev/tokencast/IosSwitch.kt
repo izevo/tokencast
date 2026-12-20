@@ -8,7 +8,7 @@ import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 
-/** iOS switch geometry: 51x31dp track, 27dp thumb inset 2dp, #34C759 when on; thumb travels on a spring. */
+/** iOS switch geometry: 51x31dp track, 27dp thumb inset 2dp, SWITCH_ON (#30D158) when on; thumb travels on a spring. */
 class IosSwitch(ctx: Context) : View(ctx) {
     private val d = resources.displayMetrics.density
     private var pos = 0f      // 0 = off, 1 = on
@@ -19,7 +19,7 @@ class IosSwitch(ctx: Context) : View(ctx) {
     private val track = Paint(Paint.ANTI_ALIAS_FLAG)
     private val thumb = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE; setShadowLayer(3 * d, 0f, 1.5f * d, Color.argb(60, 0, 0, 0)) }
     private val r = RectF()
-    private val on = Color.parseColor("#34C759"); private val off = Color.parseColor("#39393D")
+    private val on = Ui.SWITCH_ON; private val off = Color.parseColor("#39393D")
 
     init { setLayerType(LAYER_TYPE_SOFTWARE, null); isClickable = true; contentDescription = "switch" }
 

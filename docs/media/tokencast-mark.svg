@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 586 416" role="img" aria-label="TokenCast">
+  <title>TokenCast</title>
+  <!-- The cast T: a top bar and a stem in TokenCast blue, two tokens breaking off and stepping down, the last one emerald (the token that landed). One slant (58 degrees), Aerless band-and-slit construction. -->
+  <style>.t{fill:#0A84FF}.e{fill:#19E28C}@media (prefers-color-scheme:light){.e{fill:#0FA968}}</style>
+  <path class="t" d="M97.94 8 L570.77 8 A4 4 0 0 1 574.16 14.12 L518.57 103.08 A36 36 0 0 1 488.04 120 L15.22 120 A4 4 0 0 1 11.82 113.88 L67.41 24.92 A36 36 0 0 1 97.94 8Z"/>
+  <path class="t" d="M175.46 172 L288.29 172 A4 4 0 0 1 291.68 178.12 L158.61 391.08 A36 36 0 0 1 128.08 408 L15.25 408 A4 4 0 0 1 11.86 401.88 L144.93 188.92 A36 36 0 0 1 175.46 172Z"/>
+  <path class="t" d="M379.46 172 L468.29 172 A4 4 0 0 1 471.68 178.12 L428.59 247.08 A36 36 0 0 1 398.06 264 L309.24 264 A4 4 0 0 1 305.84 257.88 L348.93 188.92 A36 36 0 0 1 379.46 172Z"/>
+  <path class="e" d="M289.48 316 L354.31 316 A4 4 0 0 1 357.7 322.12 L314.61 391.08 A36 36 0 0 1 284.08 408 L219.25 408 A4 4 0 0 1 215.86 401.88 L258.95 332.92 A36 36 0 0 1 289.48 316Z"/>
+</svg>

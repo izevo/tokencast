@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Simple Icons: moonshotai. Brand mark of its owner; used to identify the provider. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp" android:height="24dp"
+    android:viewportWidth="24" android:viewportHeight="24">
+    <path android:fillColor="@android:color/white"
+        android:pathData="M1.053 16.91L10.591 19.46A21 20.981 0 0 0 10.651 21.491L16.607 23.083A12 11.99 0 0 1 1.053 16.911M0.033 11.121L11.385 14.156A21 20.981 0 0 0 10.916 16.166L21.733 19.056A12 11.99 0 0 1 19.888 21.06L0.658 15.918A12 11.99 0 0 1 0.033 11.122M1.626 5.976L13.573 9.17A21 20.981 0 0 0 12.563 11.044L23.86 14.064A21 20.981 0 0 1 23.19 16.426L11.64 13.339L0.125 10.26A12 11.99 0 0 1 1.624 5.975ZM6.067 1.58L17.352 4.596A21 20.981 0 0 0 15.664 6.315L23.488 8.406A21 20.981 0 0 1 24.001 11.07L2.107 5.218A12 11.99 0 0 1 6.067 1.58M21.68 4.866L7.222 1.003A12 11.99 0 0 1 21.68 4.866"/>
+</vector>
