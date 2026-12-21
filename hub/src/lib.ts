@@ -41,7 +41,7 @@ export function withSecurityHeaders(res: Response): Response {
   hd.set("Content-Security-Policy", CSP);
   hd.set("X-Frame-Options", "DENY");
   hd.set("X-Content-Type-Options", "nosniff");
-  hd.set("Referrer-Policy", "no-referrer");
+  hd.set("Referrer-Policy", "same-origin");
   hd.set("Strict-Transport-Security", "max-age=31536000; includeSubDomains");
   hd.set("Permissions-Policy", "camera=(), microphone=(), geolocation=(), interest-cohort=()");
   hd.set("Cross-Origin-Opener-Policy", "same-origin");

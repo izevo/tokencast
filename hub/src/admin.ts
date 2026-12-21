@@ -110,7 +110,10 @@ export async function handleAdmin(request: Request, env: Env, url: URL): Promise
 
   if (request.method === "POST") {
     // CSRF: the cookie is SameSite=Strict, and every POST must come from this origin.
-    if (request.headers.get("Origin") !== url.origin) return html("Cross-origin request refused.", 403);
+    const origin = request.headers.get("Origin");
+    const site = request.headers.get("Sec-Fetch-Site");
+    const sameOrigin = origin === url.origin || ((origin === null || origin === "null") && site === "same-origin");
+    if (!sameOrigin) return html("Cross-origin request refused.", 403);
     if (path === "/admin/login") return login(request, env);
     if (path === "/admin/logout") return redirect("/admin", 303, { "Set-Cookie": sessionCookie("", 0) });
   } else if (request.method !== "GET" && request.method !== "HEAD") {
