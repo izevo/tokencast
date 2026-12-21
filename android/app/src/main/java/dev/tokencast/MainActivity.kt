@@ -84,10 +84,13 @@ class MainActivity : Activity() {
         Motion.init(this)
         window.statusBarColor = Color.TRANSPARENT; window.navigationBarColor = Color.TRANSPARENT
         window.setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.BLACK))
-        // First run asks for notifications from its own sheet; existing installs keep the old launch prompt.
-        if (prefs.firstRunDone && Build.VERSION.SDK_INT >= 33 && !Device.notificationsOn(this))
-            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+        // First run asks for notifications from its own sheet; existing installs keep the old launch prompt
+        // (after the welcome page, if that is showing).
+        if (prefs.welcomeDone) launchPermission()
         setContentView(build())
+        if (!prefs.welcomeDone) showWelcome()
+        Hub.flush(this)
+        fetchHub()
         KeepAliveJob.schedule(this)
         ServerService.ensure(this)
         checkUpdates(false)
@@ -99,6 +102,39 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) { super.onNewIntent(intent); handleIntent(intent) }
 
+    private fun launchPermission() {
+        if (prefs.firstRunDone && Build.VERSION.SDK_INT >= 33 && !Device.notificationsOn(this))
+            requestPermissions(arrayOf(android.Manifest.permission.POST_NOTIFICATIONS), 1)
+    }
+
+    // ---------- welcome page and hub ----------
+
+    /** The welcome page is over Home (first start only). Home's own prompts wait until it lifts. */
+    var welcomeOpen = false; private set
+
+    private fun showWelcome() {
+        welcomeOpen = true
+        rootFrame.addView(WelcomePage(this) {
+            welcomeOpen = false
+            revealHome()
+            launchPermission()
+            home.afterWelcome()
+        }, FrameLayout.LayoutParams(-1, -1))
+    }
+
+    /** Remote config (announcement, latest version), at most every 6 hours; failures are silent. */
+    private fun fetchHub() {
+        Hub.refreshConfig(this) {
+            ui.post {
+                if (isDestroyed) return@post
+                home.renderAnnouncement()
+                // Only a hint to look sooner: the release itself still comes from GitHub, checksummed, as always.
+                val v = Hub.latestVersion(this)
+                if (v != null && Updater.available == null && Updater.newer(v, Updater.current(this))) checkUpdates(true)
+            }
+        }
+    }
+
     val debuggable get() = applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE != 0
 
     /** adb hooks: --ei tab <n>, --ez connect true; debug builds only: --es download <id>, --ez fakeUpdate true.
@@ -109,12 +145,19 @@ class MainActivity : Activity() {
         if (i?.getBooleanExtra("connect", false) == true) ui.postDelayed({ ConnectSheet.show(this) }, 400)
         if (debuggable && i?.getBooleanExtra("fakeUpdate", false) == true)
             home.fakeRelease = Updater.Release("0.7.0", "TokenCast 0.7.0", "", 14_200_000)
-        i?.data?.let { d -> Pairing.parse(d.toString())?.let { showTab(0); pairWith(it) } }
+        val d = i?.data ?: return
+        // tokencast://oauth/openrouter: only while a sign-in started here is pending (under 10 minutes); else ignored.
+        if (OpenRouterAuth.isCallback(d)) {
+            val cb = OpenRouterAuth.take(this, d) ?: return
+            showTab(1); ui.postDelayed({ router.openRouterReturn(cb) }, 300)
+            return
+        }
+        Pairing.parse(d.toString())?.let { showTab(0); pairWith(it) }
     }
 
     override fun onStart() { super.onStart(); markVisible(true) }
     override fun onStop() { markVisible(false); super.onStop() }
-    override fun onResume() { super.onResume(); tick(); Updater.resume(this) }
+    override fun onResume() { super.onResume(); tick(); Updater.resume(this); if (::home.isInitialized) fetchHub() }
     override fun onPause() { super.onPause(); ui.removeCallbacks(tickR) }
 
     private fun markVisible(v: Boolean) {
@@ -160,8 +203,11 @@ class MainActivity : Activity() {
     private lateinit var pill: View
     private val pillSpring by lazy { Spring(0f, Motion.SNAPPY) { pill.translationX = it } }
 
+    private lateinit var rootFrame: FrameLayout
+
     private fun build(): View {
         val frame = FrameLayout(this).apply { setBackgroundColor(Ui.BG) }
+        rootFrame = frame
         val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
         frame.addView(root, FrameLayout.LayoutParams(-1, -1))
 
@@ -247,8 +293,12 @@ class MainActivity : Activity() {
             if (barWrap.visibility != want) { barWrap.visibility = want; scrim.visibility = if (keyboard || tab == 2) View.GONE else View.VISIBLE }
         }
         showTab(0)
-        (pages[0] as ScrollView).getChildAt(0).let { col -> (col as LinearLayout).let { for (i in 0 until it.childCount) Motion.reveal(it.getChildAt(i), 60L + i * 30L) } }
+        if (prefs.welcomeDone) revealHome()
         return frame
+    }
+
+    private fun revealHome() {
+        (pages[0] as ScrollView).getChildAt(0).let { col -> (col as LinearLayout).let { for (i in 0 until it.childCount) Motion.reveal(it.getChildAt(i), 60L + i * 30L) } }
     }
 
     /** A page with an iOS large title that hands over to the nav bar title as you scroll. */
@@ -578,7 +628,7 @@ class MainActivity : Activity() {
             lastN = n; lastT = s.at
         } else { lastN = -1; liveTps = 0.0 }
         // The edge glow is a full-screen shader at refresh rate: off while dimmed (desk mode) or off screen.
-        glow.intensity(if (generating && liveTps > 0 && !calm) (0.45f + (liveTps / 40.0).toFloat() * 0.55f) else 0f)
+        glow.intensity(if (generating && liveTps > 0 && !calm && !welcomeOpen) (0.45f + (liveTps / 40.0).toFloat() * 0.55f) else 0f)
 
         home.render(s, generating)
         val (label, dotColor) = when {

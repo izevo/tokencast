@@ -23,3 +23,11 @@ viewer/
 scripts/make_page.py
 github-preview.html
 .DS_Store
+
+# TokenCast Hub (Cloudflare Worker): local state and secrets
+hub/.wrangler/
+hub/.dev.vars
+hub/.dev.vars.*
+!hub/.dev.vars.example
+hub/node_modules/
+hub-admin.txt

@@ -1,0 +1,2 @@
+# Copy to .dev.vars for `wrangler dev`. Local only; the real password lives outside the repo.
+ADMIN_TOKEN=local-dev-password-change-me

@@ -344,6 +344,12 @@ class RouterView(
 
     // ---------- unlock and provider sheets ----------
 
+    /** OpenRouter's sign-in came back (MainActivity checked the pending verifier). */
+    fun openRouterReturn(cb: OpenRouterAuth.Callback) {
+        val p = Router.byId(act, OpenRouterAuth.PROVIDER) ?: return
+        unlock.oauthReturn(p, cb)
+    }
+
     /** The next one to offer: quick-setup providers first, then the most tokens a day. */
     private fun nextLocked(): Router.Provider? = Router.locked(act).sortedWith(
         compareBy<Router.Provider> { Router.quickSetup.indexOf(it.id).let { i -> if (i < 0) 99 else i } }.thenByDescending { it.tokensPerDay }).firstOrNull()

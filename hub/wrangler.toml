@@ -1,0 +1,14 @@
+name = "tokencast-hub"
+main = "src/index.ts"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+# deploy.sh fills in database_id the first time it runs (it is not a secret).
+[[d1_databases]]
+binding = "DB"
+database_name = "tokencast-hub"
+database_id = "77c7fc63-80e6-4348-8e48-791e41c4eef4"
+migrations_dir = "migrations"
+
+# ADMIN_TOKEN is a secret: `wrangler secret put ADMIN_TOKEN` (deploy.sh does it),
+# and .dev.vars for local runs. Never put it in this file.

@@ -49,6 +49,14 @@
                 <category android:name="android.intent.category.BROWSABLE" />
                 <data android:scheme="tokencast" android:host="pair" />
             </intent-filter>
+            <!-- tokencast://oauth/openrouter?code=... : the hub's redirect back from OpenRouter's PKCE sign-in.
+                 Ignored unless a sign-in started in the app is pending (see OpenRouterAuth). -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="tokencast" android:host="oauth" android:pathPrefix="/openrouter" />
+            </intent-filter>
         </activity>
 
         <!-- The QR scanner follows the phone's rotation instead of forcing landscape -->

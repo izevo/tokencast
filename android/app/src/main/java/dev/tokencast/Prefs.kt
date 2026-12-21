@@ -96,6 +96,26 @@ class Prefs(ctx: Context) {
     fun bestTpsFor(id: String): Float = sp.getFloat("best_tps:$id", 0f)
     fun setBestTpsFor(id: String, v: Float) = sp.edit().putFloat("best_tps:$id", v).apply()
 
+    // ---------- hub (Hub.kt) ----------
+
+    /** The welcome email page was answered (Continue or Skip). Defaults to false for everyone, existing installs included. */
+    var welcomeDone: Boolean get() = bool("welcome_done", false); set(v) = setB("welcome_done", v)
+    /** The hub confirmed a subscription. The address itself is not kept after that. */
+    var subscribed: Boolean get() = bool("subscribed", false); set(v) = setB("subscribed", v)
+    /** An address waiting to be sent to the hub (empty when none), and when it was entered. Cleared once sent, or after 7 days. */
+    var pendingEmail: String get() = sp.getString("pending_email", "")!!; set(v) = sp.edit().putString("pending_email", v).apply()
+    var pendingEmailAt: Long get() = long("pending_email_at"); set(v) = setL("pending_email_at", v)
+    fun clearPendingEmail() = sp.edit().remove("pending_email").remove("pending_email_at").apply()
+    /** Last /v1/config body and when it was last asked for. */
+    var hubConfig: String get() = sp.getString("hub_config", "")!!; set(v) = sp.edit().putString("hub_config", v).apply()
+    var hubConfigAt: Long get() = long("hub_config_at"); set(v) = setL("hub_config_at", v)
+    /** Announcement ids the user closed, newline separated, newest last. */
+    var dismissedAnnouncements: String get() = sp.getString("ann_dismissed", "")!!; set(v) = sp.edit().putString("ann_dismissed", v).apply()
+    /** OpenRouter sign-in in progress: the PKCE code_verifier and when it was made (empty when none). */
+    var orVerifier: String get() = sp.getString("or_verifier", "")!!; set(v) = sp.edit().putString("or_verifier", v).apply()
+    var orVerifierAt: Long get() = long("or_verifier_at"); set(v) = setL("or_verifier_at", v)
+    fun clearOrVerifier() = sp.edit().remove("or_verifier").remove("or_verifier_at").commit()
+
     var customModels: String
         get() = sp.getString("custom", "[]")!!
         set(v) = sp.edit().putString("custom", v).apply()

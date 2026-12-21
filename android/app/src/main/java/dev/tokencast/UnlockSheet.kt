@@ -68,6 +68,9 @@ class UnlockSheet(
     private var chain = false
     private var key: String? = null
     private var account: String? = null
+    /** OpenRouter's one-tap sign-in layout is showing (not the copy-a-key steps). */
+    private var oauthMode = false
+    private var signInBtn: View? = null
 
     private lateinit var status: TextView
     private lateinit var spinner: ProgressBar
@@ -93,8 +96,10 @@ class UnlockSheet(
 
     private val catches get() = p?.keyRegex != null
 
-    private fun full(prov: Router.Provider) {
+    private fun full(prov: Router.Provider, manualKey: Boolean = false) {
         p = prov; key = null; account = null; testing = false
+        oauthMode = prov.id == OpenRouterAuth.PROVIDER && !manualKey
+        signInBtn = null
         content.removeAllViews()
         val head = u.hbox().apply { setPadding(0, u.dp(4), 0, u.dp(14)) }
         head.addView(ProviderLogo.badge(u, act, prov, 44), LinearLayout.LayoutParams(u.dp(44), u.dp(44)).apply { rightMargin = u.dp(14) })
@@ -105,6 +110,17 @@ class UnlockSheet(
         head.addView(hc, LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(head)
 
+        if (oauthMode) {
+            content.addView(u.t("Sign in and approve. TokenCast gets its own key, saved on this phone.", Type.BODY, Ui.SUB2).apply { setPadding(0, 0, 0, u.dp(2)) })
+            slotKey = null; slotAccount = null
+            signInBtn = u.bigButton("Sign in with OpenRouter") { signIn(prov) }
+            content.addView(signInBtn, LinearLayout.LayoutParams(-1, u.dp(50)).apply { topMargin = u.dp(18) })
+        } else steps(prov)
+        tail(prov)
+    }
+
+    /** The copy-a-key steps, the slots and the "Open …" button. */
+    private fun steps(prov: Router.Provider) {
         val steps = listOf(
             "We open ${owner(prov)} key page",
             if (Router.needsAccount(prov)) "Create a token and copy it, then copy your account ID" else "Create a key and copy it",
@@ -133,7 +149,10 @@ class UnlockSheet(
         } else { slotKey = null; slotAccount = null }
 
         content.addView(u.bigButton("Open ${prov.label}") { open(prov) }, LinearLayout.LayoutParams(-1, u.dp(50)).apply { topMargin = u.dp(18) })
+    }
 
+    /** Status line, the small actions and the privacy lines. */
+    private fun tail(prov: Router.Provider) {
         val st = u.hbox().apply { gravity = Gravity.CENTER; setPadding(0, u.dp(12), 0, 0) }
         spinner = ProgressBar(act).apply { isIndeterminate = true; visibility = View.GONE; indeterminateTintList = android.content.res.ColorStateList.valueOf(Ui.SUB) }
         st.addView(spinner, LinearLayout.LayoutParams(u.dp(18), u.dp(18)).apply { rightMargin = u.dp(8) })
@@ -153,7 +172,7 @@ class UnlockSheet(
 
     private fun owner(p: Router.Provider) = p.label + if (p.label.endsWith("s")) "'" else "'s"
 
-    private fun textButton(s: String, onClick: () -> Unit) = u.t(s, Type.HEADLINE, Ui.BLUE).apply {
+    private fun textButton(s: String, type: Type = Type.HEADLINE, onClick: () -> Unit) = u.t(s, type, Ui.BLUE).apply {
         gravity = Gravity.CENTER; setPadding(u.dp(14), u.dp(12), u.dp(14), u.dp(12))
         setOnClickListener { Motion.tick(this); onClick() }
     }
@@ -161,6 +180,11 @@ class UnlockSheet(
     private fun setActions(paste: Boolean, openAgain: Boolean) {
         actions.removeAllViews()
         val prov = p ?: return
+        if (oauthMode) {
+            signInBtn?.let { it.isEnabled = paste; Motion.fade(it, if (paste) 1f else 0.4f) }
+            if (paste) actions.addView(textButton("Paste a key instead", Type.SUBHEAD) { OpenRouterAuth.cancel(act); full(prov, manualKey = true) })
+            return
+        }
         if (openAgain) actions.addView(textButton("Open ${prov.label} again") { open(prov) })
         if (paste) actions.addView(textButton("Paste") { paste() })
     }
@@ -179,6 +203,37 @@ class UnlockSheet(
         if (page.scheme != "https" || page.host.isNullOrEmpty()) { armedFor = null; say("This provider's page is missing. Update the provider list and try again.", Ui.ORANGE); return }
         runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, page)) }
             .onFailure { say("Could not open the browser.", Ui.ORANGE) }
+    }
+
+    /** OpenRouter: open the PKCE sign-in in the browser. The result comes back through [oauthReturn]. */
+    private fun signIn(prov: Router.Provider) {
+        if (testing) return
+        val url = OpenRouterAuth.begin(act)
+        say("Approve in the browser, then come back.")
+        runCatching { act.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)) }
+            .onFailure { OpenRouterAuth.cancel(act); say("Could not open the browser.", Ui.ORANGE) }
+    }
+
+    /** The browser came back with tokencast://oauth/openrouter and a pending verifier: trade the code for a key. */
+    fun oauthReturn(prov: Router.Provider, cb: OpenRouterAuth.Callback) {
+        if (sheet?.dialog?.isShowing != true || p?.id != prov.id || !oauthMode) show(prov)
+        val code = cb.code
+        if (code == null) { say("Sign-in was cancelled.", Ui.SUB); return }
+        testing = true
+        setActions(paste = false, openAgain = false)
+        say("Signing in…", busy = true)
+        io.execute {
+            val r = OpenRouterAuth.exchange(code, cb.verifier)
+            act.runOnUiThread {
+                testing = false
+                r.onSuccess { k -> key = k; account = null; test(prov, caught = false, oauth = true) }
+                    .onFailure { e ->
+                        if (sheet == null) return@runOnUiThread
+                        say(e.message ?: "Sign-in failed. Try again.", Ui.RED); Motion.reject(status)
+                        setActions(paste = true, openAgain = false)
+                    }
+            }
+        }
     }
 
     private fun clip(): String? {
@@ -227,17 +282,22 @@ class UnlockSheet(
         test(prov, caught = false)
     }
 
-    private fun test(prov: Router.Provider, caught: Boolean) {
+    /** Tests [key] against the provider; when it works it is saved (encrypted) and switched on. [oauth]: it came from
+     *  the OpenRouter sign-in, so it is saved even if the sheet was closed meanwhile and the clipboard is left alone. */
+    private fun test(prov: Router.Provider, caught: Boolean, oauth: Boolean = false) {
         val k = key ?: return
         val acct = account
         testing = true; armedFor = null
         setActions(paste = false, openAgain = false)
-        say(if (caught) "Caught a key. Testing…" else "Testing key…", busy = true)
+        say(if (oauth) "Signed in. Testing…" else if (caught) "Caught a key. Testing…" else "Testing key…", busy = true)
         io.execute {
             val problem = Router.test(prov, k, if (acct != null) prov.baseUrl.replace("{account_id}", acct) else prov.baseUrl)
             act.runOnUiThread {
                 testing = false
-                if (sheet == null) return@runOnUiThread
+                if (sheet == null) {
+                    if (oauth && problem == null) { Router.setKey(act, prov.id, k); Router.setOn(act, prov.id, true); Router.cooldown.remove(prov.id); Router.lastError.remove(prov.id); onUnlocked(prov) }
+                    return@runOnUiThread
+                }
                 if (problem != null) {
                     key = null; slotKey?.let { it.text = "waiting"; it.setTextColor(Ui.SUB) }
                     say(problem, Ui.RED); Motion.reject(status)
@@ -247,20 +307,20 @@ class UnlockSheet(
                 if (acct != null) Router.setKey(act, "${prov.id}.account", acct)
                 Router.setKey(act, prov.id, k); Router.setOn(act, prov.id, true)
                 Router.cooldown.remove(prov.id); Router.lastError.remove(prov.id)
-                // The key is saved; don't leave it sitting on the clipboard.
-                runCatching { (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).clearPrimaryClip() }
-                success(prov)
+                // The key is saved; don't leave it sitting on the clipboard. (A signed-in key never touched it.)
+                if (!oauth) runCatching { (act.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager).clearPrimaryClip() }
+                success(prov, if (oauth) "OpenRouter connected." else "${prov.label} unlocked")
             }
         }
     }
 
     /** The tick, the haptic, the sheet drops; then the short form offers the next provider. */
-    private fun success(prov: Router.Provider) {
+    private fun success(prov: Router.Provider, line: String) {
         Motion.confirm(content)
         content.animate().alpha(0f).setDuration(140).withEndAction {
             content.removeAllViews()
             content.addView(Tick(act), LinearLayout.LayoutParams(u.dp(72), u.dp(72)).apply { gravity = Gravity.CENTER_HORIZONTAL; topMargin = u.dp(12) })
-            content.addView(u.t("${prov.label} unlocked", Type.HEADLINE).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(12), 0, u.dp(20)) })
+            content.addView(u.t(line, Type.HEADLINE).apply { gravity = Gravity.CENTER; setPadding(0, u.dp(12), 0, u.dp(20)) })
             content.animate().alpha(1f).setDuration(180).start()
         }.start()
         content.postDelayed({
@@ -293,7 +353,8 @@ class UnlockSheet(
         r.addView(u.t("Next: ${nx.name}" + if (nx.tokensPerDay > 0) ", +${RouterView.compact(nx.tokensPerDay)} a day" else "", Type.HEADLINE), LinearLayout.LayoutParams(0, -2, 1f))
         content.addView(r)
         val b = u.hbox()
-        b.addView(u.bigButton("Open ${nx.label}") { full(nx); open(nx) }, LinearLayout.LayoutParams(0, u.dp(50), 1f))
+        if (nx.id == OpenRouterAuth.PROVIDER) b.addView(u.bigButton("Sign in with OpenRouter") { full(nx); signIn(nx) }, LinearLayout.LayoutParams(0, u.dp(50), 1f))
+        else b.addView(u.bigButton("Open ${nx.label}") { full(nx); open(nx) }, LinearLayout.LayoutParams(0, u.dp(50), 1f))
         b.addView(textButton("Later") { sh.dismiss() }, LinearLayout.LayoutParams(-2, u.dp(50)).apply { leftMargin = u.dp(8) })
         content.addView(b)
         sh.show()

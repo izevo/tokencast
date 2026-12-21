@@ -1,0 +1,18 @@
+{
+  "name": "tokencast-hub",
+  "private": true,
+  "version": "1.0.0",
+  "description": "Admin server for the TokenCast app: email signups, in-app config, OAuth relay.",
+  "license": "MIT",
+  "scripts": {
+    "dev": "npx -y wrangler@latest dev",
+    "migrate:local": "npx -y wrangler@latest d1 migrations apply tokencast-hub --local",
+    "check": "tsc --noEmit",
+    "test": "bash test/smoke.sh",
+    "deploy": "bash deploy.sh"
+  },
+  "devDependencies": {
+    "@cloudflare/workers-types": "^4.20251201.0",
+    "typescript": "^5.6.0"
+  }
+}

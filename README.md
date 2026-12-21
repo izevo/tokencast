@@ -334,6 +334,8 @@ Routers that pool free AI tiers already exist. Most want a computer that stays o
 
 - **Free tiers are for personal use, and they change.** Groq and Cerebras cut theirs in 2026; the free API tiers at Mistral, GitHub Models and Cerebras are gone. Don't share your key or address with other people.
 - **Cloud providers see the prompts they answer.** Gemini's free tier may train on them, and it is not for use in the EEA, UK or Switzerland. Kilo Gateway's free models may log prompts. AI Horde is run by volunteers, and their machines see prompts: nothing private. Model `local`, or **Phone only** on Home, keeps everything on the phone.
+- **Your email is optional.** On first open the app asks for an email for update news; Skip works. If you give one, it is stored on our Cloudflare server with app version, locale and country, never sold, and every email has an unsubscribe link. Opening the app adds 1 to an anonymous daily counter, with no ID. [Privacy](https://tokencast-hub.tokencast-hub.workers.dev/privacy).
+- **One-tap OpenRouter sign-in** uses OpenRouter's official PKCE flow. Our server only relays the one-time code back to the app; the key is created between your phone and OpenRouter.
 - **Small models are small.** A 0.6B model on a phone is good at short answers, summaries, simple edits and tool calls. It is not a frontier model, and neither is anything a phone can hold.
 - **The totals are estimates** from published limits and one measured phone. You reach the daily number only by using every quota in full and keeping the phone serving all day.
 

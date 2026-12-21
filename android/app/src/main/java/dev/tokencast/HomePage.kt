@@ -81,6 +81,13 @@ class HomePage(private val a: MainActivity) {
             LinearLayout.LayoutParams(u.dp(6), u.dp(10)).apply { leftMargin = u.dp(6) })
         wordmarkRow.addView(chipBox, LinearLayout.LayoutParams(-2, u.dp(30)))
 
+        // Hub announcement: a slim card at the very top of the content (under the wordmark). Hidden when there is none.
+        annCard = u.hbox().apply {
+            background = u.round(Ui.CARD, u.dp(Ui.R_GROUP)); gravity = Gravity.TOP
+            setPadding(u.dp(14), u.dp(12), 0, u.dp(12)); visibility = View.GONE
+        }
+        col.addView(annCard, LinearLayout.LayoutParams(-1, -2).apply { topMargin = u.dp(8) })
+
         updatedLine = u.t("", Type.FOOTNOTE, Ui.EMERALD).apply { visibility = View.GONE }
         col.addView(updatedLine)
 
@@ -188,11 +195,49 @@ class HomePage(private val a: MainActivity) {
         col.addView(odometer, LinearLayout.LayoutParams(-1, -2).apply { setMargins(u.dp(16), u.dp(8), u.dp(16), 0) })
 
         RouterEvents.add(events)
-        renderChip(); renderBanner(); renderNumbers(countUp = true)
+        renderChip(); renderBanner(); renderNumbers(countUp = true); renderAnnouncement()
         if (!prefs.firstRunDone) core.glint = true
         // No-key providers stay off until the user has seen what they are (once, on first open after install or update).
-        a.ui.postDelayed({ CloudNotice.maybeShow(a) { renderNumbers(); renderTiles() } }, 600)
+        if (prefs.welcomeDone) a.ui.postDelayed({ CloudNotice.maybeShow(a) { renderNumbers(); renderTiles() } }, 600)
         return col
+    }
+
+    /** The welcome page lifted: now the one-time notices may show. */
+    fun afterWelcome() { a.ui.postDelayed({ CloudNotice.maybeShow(a) { renderNumbers(); renderTiles() } }, 700) }
+
+    // ================= hub announcement =================
+
+    private lateinit var annCard: LinearLayout
+    private var annShown: String? = null
+
+    /** Shows the hub's announcement (cached config), or hides the card. Called on build and when a new config lands. */
+    fun renderAnnouncement() {
+        val an = Hub.announcement(a)
+        if (an == null) { annCard.visibility = View.GONE; annShown = null; return }
+        val sig = "${an.id}|${an.title}|${an.body}|${an.url}"
+        if (sig == annShown) return
+        val first = annShown == null
+        annShown = sig
+        annCard.removeAllViews()
+        val col = u.vbox()
+        if (an.title.isNotEmpty()) col.addView(u.t(an.title, Type.SUBHEAD).apply { typeface = Fonts.inter(600) })
+        if (an.body.isNotEmpty()) col.addView(u.t(an.body, Type.FOOTNOTE, Ui.SUB2).apply { setPadding(0, if (an.title.isNotEmpty()) u.dp(2) else 0, 0, 0) })
+        an.url?.let { link ->
+            col.addView(u.t("Open", Type.FOOTNOTE, Ui.BLUE).apply {
+                typeface = Fonts.inter(600); setPadding(0, u.dp(8), u.dp(12), u.dp(2))
+                setOnClickListener { Motion.tick(this); if (Hub.safeLink(link)) a.startActivity(android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse(link)).addCategory(android.content.Intent.CATEGORY_BROWSABLE)) }
+            })
+        }
+        annCard.addView(col, LinearLayout.LayoutParams(0, -2, 1f))
+        annCard.addView(u.t("✕", Type.FOOTNOTE, Ui.SUB).apply {
+            gravity = Gravity.CENTER; contentDescription = "Close"
+            setOnClickListener {
+                Motion.tick(this); Hub.dismiss(a, an.id)
+                annCard.animate().alpha(0f).setDuration(180).withEndAction { annCard.visibility = View.GONE; annCard.alpha = 1f; annShown = null }.start()
+            }
+        }, LinearLayout.LayoutParams(u.dp(44), u.dp(32)).apply { topMargin = -u.dp(6) })
+        annCard.visibility = View.VISIBLE
+        if (first) Motion.reveal(annCard)
     }
 
     // ================= render =================
